@@ -1,0 +1,38 @@
+    Checking the proof kit of /pkg/rattle-x86_64-linux
+     Proving max_refused v0.1.0 (.)
+error: `max` has goals that its tactic doesn't prove
+ --> src/main.rt:3:1
+  |
+3 | fn max(x: u8, y: u8) -> u8
+  | ^
+      this-call : ThisCall
+      args : { x : ℕ; y : ℕ; }
+      ranges : { x : args.x < (2 ^ 8); y : args.y < (2 ^ 8); }
+      if-x-y : { value : ℕ; branch :
+      | inl way
+        if-x-y : { is : args.x < args.y; }
+        value-is : if-x-y.value ≡ args.x
+      | inr way
+        if-x-y : { is : args.y ≤ args.x; }
+        value-is : if-x-y.value ≡ args.y
+      }
+      ranges-if-x-y : { value : if-x-y.value < (2 ^ 8); }
+    goal returns-clause-at_least_x, line 7 : ⟦x ≤ result⟧ where x = args.x, result = if-x-y.value
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `Rattle.max_refused.crate.contracts.max-ensures-at_least_x {𝓁} record {} known.this-call known.args.x known.args.y known.if-x-y.value`
+      -- at `known.args.x` = `1`, `known.if-x-y.value` = `0`, `known.args.y` = `0`
+    goal returns-clause-at_least_y, line 7 : ⟦y ≤ result⟧ where y = args.y, result = if-x-y.value
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `Rattle.max_refused.crate.contracts.max-ensures-at_least_y {𝓁} record {} known.this-call known.args.x known.args.y known.if-x-y.value`
+      -- at `known.args.y` = `1`, `known.if-x-y.value` = `0`, `known.args.x` = `0`
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.max_refused.crate.needs use max-returns-clause-at_least_x-goal
+      pub max-returns-clause-at_least_x {𝓁} : max-returns-clause-at_least_x-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      max-returns-clause-at_least_x known = grind_qf
+
+found 1 error
+error: the theorem of `max_refused` failed, so nothing is proved

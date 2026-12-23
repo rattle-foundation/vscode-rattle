@@ -4,6 +4,14 @@ Open a `.rt` file and it looks like a language: colors for Rattle and for the An
 
 Rattle is a Rust-like language whose contracts are proved. This extension runs the programs of your Rattle package on your machine. It sends nothing anywhere.
 
+![A function whose branches are swapped: the refused goals sit at their line, with the counterexample first](media/shots/refused-dark.png)
+
+![The same function with its branches right: the status item says proved](media/shots/proved-light.png)
+
+![An AnTT file with an open goal: the server shows the goal at the question mark](media/shots/antt-goal-dark.png)
+
+The pictures are real output of a Rattle package of preview 2, in VS Code 1.151 on Linux. The first shows `max` with its branches swapped, as the compiler refuses it.
+
 ## What it does
 
 **Highlighting.** `.rt` files are colored as Rust plus the words of contracts: `requires`, `ensures`, `ghost`, `total_if`, `panics_only_if`, `spec`, `always`, `canceled` and `prove!`. The braces of a clause hold AnTT, and are colored as AnTT. `.antt` files have their own grammar, the one that ships with AnTT. Comments, brackets, indentation and snippets for a contract (`contract`, `requires`, `ensures`, `ghost`, `prove`) and for `proofs/Lib.antt` (`proofs-lib`, `proofs-answer`) are included.
@@ -69,13 +77,21 @@ An entry of `PATH` that is empty or relative is never used, so a project that yo
 
 ## What does not work yet
 
-- Goals are placed at the line the compiler names. The compiler prints a line and no column, so a goal marks its whole line.
-- `check` has no JSON output, so its errors are read from the text a person gets. A message that the compiler words differently in a later version may not be found; the Output panel *Rattle* always has the raw text.
-- `prove` is read as JSON when your `cargo-rattle` has `--message-format json`, and as text otherwise. A proof that runs for an hour is stopped by cargo-rattle, not by the extension.
-- Open goals that sit in a dependency are shown only where the compiler names a file of the package.
-- Windows: the Rattle package for Windows proves nothing (no model of Windows), so there the status item can show check results only. The language server is only found there if `antt.exe` is on `PATH` or set.
-- The loop invariants (`proofs/Invariants.antt`) have no special color or help yet.
-- It is not on the marketplace yet.
+- **A goal marks its whole line.** The compiler prints a line and no column for a goal. The errors of `check` come with a column.
+- **The counterexample is what the compiler prints**, including names it made up on the way (`if-x-y.value`). The arguments come first.
+- **A `.rt` file that belongs to no package** (no `Rattle.json` above it) is colored and nothing more: no check, no proof, and no message. The same holds for an empty folder.
+- **`check` has no JSON output**, so its errors are read from the text a person gets. A message that a later compiler words differently may not be found; the Output panel *Rattle* always has the raw text.
+- **`prove` is read as JSON** when your `cargo-rattle` has `--message-format json` (preview 2 has), and as text otherwise. The text path was tested against a stand-in that hides the flag, not against a real older package. A Rattle package of preview 1 has no `cargo-rattle` at all, and the extension says so.
+- **Open goals in a dependency** are shown only where the compiler names a file of your package.
+- **Windows and macOS are untested.** The code starts `cargo-rattle` through Python on Windows (the script has no `.exe` in the package), and kills the process tree with `taskkill`; none of it has run. The Rattle package for Windows proves nothing (no model of Windows), so there the status item can show check results only.
+- **The AnTT server** is whatever `antt lsp` offers. Hover, goals at `?` and diagnostics were seen working; go to definition, formatting and semantic colors were not tried.
+- **Loop invariants** (`proofs/Invariants.antt`) have no special help yet.
+- **Not on the marketplace yet.**
+
+## Tested
+
+- 37 unit tests: the grammar (snapshots of 11 real files, and all 4455 `.rt` and `.antt` files of the repository leave no region open), the reading of the compiler's messages on recorded output (text and JSON), and the search for the compiler.
+- An end-to-end run in a real VS Code on a virtual screen, against the Rattle package of preview 2: a package is opened, a check on save finds an error at its line, a refused proof shows its goals and counterexample, a proved one shows `proved`, an edit makes `proved` become `not proved`, and the AnTT server answers. The first minute of a newcomer: an empty folder, a file of no package, no compiler installed, a package without `cargo-rattle`, a `cargo-rattle` without JSON, an unsaved change (the proof command saves first), a proof of more than a minute (a second save during it starts no second proof and ends none; stopping it leaves no process running), and a window that is not trusted starts no program, while the same window trusted does.
 
 ## License
 

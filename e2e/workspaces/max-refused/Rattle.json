@@ -1,0 +1,7 @@
+{
+  "name": "max_refused",
+  "version": "0.1.0",
+  "crates": {
+    "max_refused": {"path": ".", "deps": ["std"]}
+  }
+}

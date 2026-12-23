@@ -1,0 +1,7 @@
+{
+  "name": "max_proved",
+  "version": "0.1.0",
+  "crates": {
+    "max_proved": {"path": ".", "deps": ["std"]}
+  }
+}

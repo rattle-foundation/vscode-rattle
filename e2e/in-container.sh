@@ -1,15 +1,97 @@
 #!/usr/bin/env bash
-# Runs inside the container, as an ordinary user. /ext is a copy of the extension folder with node_modules and dist,
-# /pkg/rattle-x86_64-linux the unpacked Rattle package, /shots where the screenshots go.
+# Runs inside the container (user u1). ~/ext holds the extension folder; /pkg/rattle-x86_64-linux is the unpacked Rattle package.
+# Usage: in-container.sh [SUITE:THEME ...]   (default: all)
 set -u
-export RATTLE_PKG=/pkg/rattle-x86_64-linux SHOTS=/shots
-cd /ext
-rm -rf /home/u1/ws && mkdir -p /home/u1/ws && cp -r e2e/workspaces/refused e2e/workspaces/proved e2e/workspaces/antt /home/u1/ws/
-printf '{"name": "wrong", "mounts": {"std": "%s/lib"}}\n' "$RATTLE_PKG" > /home/u1/ws/antt/antt-project.json
+PKG=/pkg/rattle-x86_64-linux
+export SHOTS=$HOME/shots
+mkdir -p "$SHOTS" "$HOME/ws"
+cd "$HOME/ext"
+
+# stand-ins for a compiler, each a program of its own
+mkdir -p "$HOME/shim-nojson" "$HOME/shim-slow" "$HOME/shim-mark" "$HOME/oldpkg/std"
+cat > "$HOME/shim-nojson/cargo-rattle" <<SH
+#!/bin/bash
+# a cargo-rattle whose prove has no --message-format, as the one of an older package
+if [ "\$1" = prove ] && [ "\$2" = --help ]; then $PKG/cargo-rattle prove --help | grep -v message-format; exit 0; fi
+exec $PKG/cargo-rattle "\$@"
+SH
+cat > "$HOME/shim-slow/cargo-rattle" <<SH
+#!/bin/bash
+# a proof that takes more than a minute
+if [ "\$1" = prove ] && [ "\$2" != --help ]; then echo "     Proving (a slow stand-in)" >&2; sleep 70; fi
+exec $PKG/cargo-rattle "\$@"
+SH
+for p in cargo-rattle antt; do
+cat > "$HOME/shim-mark/$p" <<SH
+#!/bin/bash
+echo $p >> /tmp/shim-ran
+exec $PKG/$p "\$@"
+SH
+done
+chmod +x "$HOME"/shim-*/*
+touch "$HOME/oldpkg/rattle" "$HOME/oldpkg/build.sh"   # what a package of preview 1 holds: the compiler, std/ and build.sh
+
+fresh() { # NAME SOURCE-WORKSPACE
+  rm -rf "$HOME/ws/$1"; mkdir -p "$HOME/ws"
+  if [ "$2" = - ]; then mkdir "$HOME/ws/$1"; else cp -r "$HOME/ext/e2e/workspaces/$2" "$HOME/ws/$1"; fi
+}
+anttproj() { printf '{"name": "goal", "mounts": {"std": "%s/lib"}}\n' "$PKG" > "$HOME/ws/$1/antt-project.json"; }
+
+run() { # SUITE THEME WORKSPACE-NAME|none PKG [ENV=VALUE...]
+  local suite=$1 theme=$2 ws=$3 pkg=$4; shift 4
+  echo "== $suite ($theme)"
+  rm -f /tmp/shim-ran
+  local target=none; [ "$ws" != none ] && target="$HOME/ws/$ws"
+  ( export RATTLE_PKG="$pkg"; for kv in "$@"; do export "$kv"; done
+    timeout 300 xvfb-run -a -s "-screen 0 2800x1700x24" node out/e2e/e2e/run.js "$suite" "$target" "$theme" 2>&1 \
+      | grep -v -E "dbus|Fontconfig|libva|MESA|GLib|Gtk|Failed to fetch" | grep -E -A6 "^e2e |check diag|antt diagnostics|rror|expected|actual|timed out|assert|SIG" | head -40
+    exit "${PIPESTATUS[0]}" )
+}
+
+# A window that is not trusted, and the same window trusted: what each of them starts. The real VS Code binary, driven by keys.
+trust() { # untrusted|trusted
+  local mode=$1 udd; udd=$(mktemp -d); mkdir -p "$udd/User"
+  fresh a max-proved; rm -f /tmp/shim-ran
+  local flags="--no-sandbox --disable-gpu --disable-dev-shm-usage --force-device-scale-factor=2 --skip-welcome --skip-release-notes --disable-extensions"
+  cat > "$udd/User/settings.json" <<JSON
+{"workbench.colorTheme": "Default Dark Modern", "workbench.startupEditor": "none", "update.mode": "none", "telemetry.telemetryLevel": "off",
+ "editor.minimap.enabled": false, "editor.fontSize": 15, "security.workspace.trust.enabled": true,
+ "security.workspace.trust.startupPrompt": "never", "security.workspace.trust.banner": "never", "security.workspace.trust.emptyWindow": false, "chat.disableAIFeatures": true, "workbench.secondarySideBar.defaultVisibility": "hidden"}
+JSON
+  [ "$mode" = trusted ] && flags="$flags --disable-workspace-trust"
+  local code; code=$(ls -d "$HOME"/ext/.vscode-test/vscode-linux-x64-*/code)
+  echo "== $mode window"
+  mkdir -p "$HOME/.rattle"; rm -rf "$HOME/.rattle/current"; ln -s "$HOME/shim-mark" "$HOME/.rattle/current"   # VS Code takes PATH from the login shell, so the stand-ins go where the extension looks next
+  ( xvfb-run -a -s "-screen 0 2800x1700x24" bash -c '
+      "$0" --extensionDevelopmentPath="$1" --user-data-dir "$2" $3 "$4" "$4/src/main.rt" "$4/proofs/Lib.antt" >/dev/null 2>&1 &
+      sleep 30
+      xdotool mousemove 1200 500 click 1; sleep 1
+      xdotool key ctrl+Home; xdotool type --delay 80 "// edit"; sleep 1; xdotool key ctrl+s; sleep 12
+      import -window root "'"$SHOTS"'/first-'"$mode"'-window-dark.png"
+      pkill -f vscode-linux 2>/dev/null; true' "$code" "$HOME/ext" "$udd" "$flags" "$HOME/ws/a" )
+  rm -f "$HOME/.rattle/current"
+  echo "programs started: $(sort -u /tmp/shim-ran 2>/dev/null | tr '\n' ' ')(none if empty)"
+  if [ "$mode" = untrusted ]; then [ -s /tmp/shim-ran ] && return 1; else [ -s /tmp/shim-ran ] || return 1; fi
+  return 0
+}
+
+want=("$@"); [ ${#want[@]} = 0 ] && want=(refused:dark refused:light proved:dark proved:light antt-goal:dark antt-goal:light check-error:dark empty:dark loose:dark no-compiler:dark no-json:dark old-package:dark slow:dark dirty:dark trust:dark)
 rc=0
-for s in refused proved antt; do
-  echo "== $s"
-  xvfb-run -a -s "-screen 0 1400x850x24" node out/e2e/e2e/run.js "/home/u1/ws/$s" "$s" 2>&1 | grep -v -E "dbus|ERROR:|Fontconfig|libva|gpu|GPU|MESA|libGL" | tail -40
-  [ "${PIPESTATUS[0]}" = 0 ] || rc=1
+for w in "${want[@]}"; do
+  s=${w%%:*}; t=${w##*:}
+  case $s in
+    refused)     fresh a max-refused;  run $s $t a "$PKG" ;;
+    proved)      fresh a max-proved;   run $s $t a "$PKG" ;;
+    antt-goal)   fresh a antt-goal; anttproj a; run $s $t a "$PKG" ;;
+    check-error) fresh a max-proved;   run $s $t a "$PKG" ;;
+    empty)       fresh a -;            run $s $t none "$PKG" ;;
+    loose)       fresh a -; printf 'fn main() {}\n' > "$HOME/ws/a/loose.rt"; run $s $t a "$PKG" ;;
+    no-compiler) fresh a max-proved;   run $s $t a "" ;;
+    no-json)     fresh a max-refused;  run $s $t a "$HOME/shim-nojson" ;;
+    old-package) fresh a max-proved;   run $s $t a "$HOME/oldpkg" ;;
+    slow)        fresh a max-proved;   run $s $t a "$HOME/shim-slow" ;;
+    dirty)       fresh a max-proved;   run $s $t a "$PKG" ;;
+    trust)       trust untrusted; trust trusted ;;
+  esac || rc=1
 done
 exit $rc

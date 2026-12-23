@@ -1,0 +1,13 @@
+// The larger of two numbers.
+#[total]
+fn max(x: u8, y: u8) -> u8
+    ensures at_least_x { x ≤ result }
+    ensures at_least_y { y ≤ result }
+{
+    if x < y { x } else { y }
+}
+
+#[unconfined]
+fn main() {
+    println!("max(3, 7) is {}.", max(3, 7));
+}

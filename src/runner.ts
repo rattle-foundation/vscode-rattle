@@ -52,6 +52,8 @@ export function run(
         cwd,
         shell: false,
         windowsHide: true,
+        // its own process group on Linux and macOS, so that stop() ends the compiler and the checker under cargo-rattle too
+        detached: process.platform !== "win32",
         stdio: ["ignore", "pipe", "pipe"],
         env: { ...process.env, NO_COLOR: "1", PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" },
       });
@@ -74,9 +76,25 @@ export function run(
     done,
     stop() {
       stopped = true;
-      child?.kill();
+      killTree(child);
     },
   };
+}
+
+function killTree(child: ChildProcess | undefined): void {
+  if (!child || child.pid === undefined || child.exitCode !== null) {
+    return;
+  }
+  if (process.platform === "win32") {
+    // taskkill /T ends the children too; an argument list, no shell
+    spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore", shell: false });
+    return;
+  }
+  try {
+    process.kill(-child.pid, "SIGTERM");
+  } catch {
+    child.kill();
+  }
 }
 
 /** The whole output of a short command */

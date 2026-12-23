@@ -1,16 +1,45 @@
 // Starts a VS Code (downloaded by @vscode/test-electron), loads this extension from the folder, opens a workspace and runs e2e/suite.js in it.
-// Usage: node out/e2e/e2e/run.js WORKSPACE_FOLDER SUITE_NAME   (env: RATTLE_PKG = the unpacked Rattle package, SHOTS = folder for screenshots)
+// Usage: node out/e2e/e2e/run.js SUITE WORKSPACE_FOLDER|none THEME(light|dark)
+// env: RATTLE_PKG (the compiler setting for the run, or empty), SHOTS (folder for screenshots), TRUST=0 (leave the workspace untrusted)
+import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { runTests } from "@vscode/test-electron";
 
 async function main(): Promise<void> {
-  const [workspace, suite] = process.argv.slice(2);
+  const [suite, workspace, theme] = process.argv.slice(2);
   const project = path.resolve(__dirname, "..", "..", "..");
+  const udd = fs.mkdtempSync(path.join(os.tmpdir(), "vsc-udd-"));
+  fs.mkdirSync(path.join(udd, "User"), { recursive: true });
+  const settings: Record<string, unknown> = {
+    "workbench.colorTheme": theme === "light" ? "Default Light Modern" : "Default Dark Modern",
+    "workbench.startupEditor": "none",
+    "workbench.tips.enabled": false,
+    "workbench.enableExperiments": false,
+    "editor.fontSize": 15,
+    "editor.minimap.enabled": false,
+    "update.mode": "none",
+    "telemetry.telemetryLevel": "off",
+    "extensions.autoUpdate": false,
+    "window.dialogStyle": "custom",
+    "chat.disableAIFeatures": true,
+  };
+  if (process.env.TRUST === "0") {
+    settings["security.workspace.trust.enabled"] = true;
+    settings["security.workspace.trust.startupPrompt"] = "never";
+    settings["security.workspace.trust.banner"] = "never";
+    settings["security.workspace.trust.emptyWindow"] = false;
+  }
+  fs.writeFileSync(path.join(udd, "User", "settings.json"), JSON.stringify(settings, null, 2));
+  const args = ["--user-data-dir", udd, "--disable-extensions", "--skip-welcome", "--skip-release-notes", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage", "--force-device-scale-factor=2"];
+  if (process.env.TRUST !== "0") {
+    args.push("--disable-workspace-trust");
+  }
   await runTests({
     extensionDevelopmentPath: project,
     extensionTestsPath: path.resolve(__dirname, "suite"),
-    extensionTestsEnv: { RATTLE_E2E_SUITE: suite },
-    launchArgs: [workspace, "--disable-extensions", "--disable-workspace-trust", "--skip-welcome", "--skip-release-notes", "--disable-gpu"],
+    extensionTestsEnv: { RATTLE_E2E_SUITE: suite, THEME: theme },
+    launchArgs: workspace === "none" ? args : [workspace, ...args],
   });
 }
 

@@ -103,3 +103,46 @@ test("a counterexample with several values, wrapped by the compiler", () => {
   ]);
   assert.deepEqual(counterexample(["the goal does not follow"]), []);
 });
+
+// Recorded from the rehearsal package of preview 2 (commit 12d8024f17b5), `cargo-rattle prove --message-format json`.
+const lines = (n: string) =>
+  json(n)
+    .split("\n")
+    .map((l) => parseJsonLine(l))
+    .filter((x) => x !== undefined);
+
+test("recorded JSON: a max with swapped branches is refused, with a counterexample at the line of the if", () => {
+  const items = lines("real-refused.jsonl");
+  const goals = items.filter((i): i is Goal => i.kind === "goal");
+  assert.deepEqual(goals.map((g) => [g.declaration, g.name, g.status, g.file, g.line, g.column]), [
+    ["max", "returns-clause-at_least_x", "refused", "src/main.rt", 7, 5],
+    ["max", "returns-clause-at_least_y", "refused", "src/main.rt", 7, 5],
+  ]);
+  assert.equal(formatCounterexample(counterexample(goals[0].notes)), "args.x = 1, args.y = 0, if-x-y.value = 0");
+  assert.equal(formatCounterexample(counterexample(goals[1].notes)), "args.y = 1, args.x = 0, if-x-y.value = 0");
+  const fin = items[items.length - 1];
+  assert.deepEqual(fin, { kind: "finished", verdict: "refused", exitStatus: 101, goals: 2, errors: 0, message: null });
+});
+
+test("recorded JSON: the proved function ends with the verdict proved and nothing else", () => {
+  assert.deepEqual(lines("real-proved.jsonl"), [{ kind: "finished", verdict: "proved", exitStatus: 0, goals: 0, errors: 0, message: null }]);
+});
+
+test("recorded JSON: with no proofs/ the goals are open and the default tactic is offered", () => {
+  const goals = lines("real-open.jsonl").filter((i): i is Goal => i.kind === "goal");
+  assert.ok(goals.length >= 1);
+  assert.ok(goals.every((g) => g.status === "open"));
+  assert.ok(goals[0].paste.some((p) => p.purpose === "default_tactic"));
+});
+
+test("recorded JSON: an error that is not about goals has its place", () => {
+  const e = lines("real-macro-error.jsonl")[0] as Problem;
+  assert.deepEqual([e.kind, e.message, e.file, e.line, e.column], ["error", "a macro can't handle these tokens yet", "src/main.rt", 12, 5]);
+});
+
+test("recorded text and JSON agree on the same refused function", () => {
+  const human = parseHuman(real("prove-refused-max.txt"), () => 5).goals;
+  const viaJson = lines("real-refused.jsonl").filter((i): i is Goal => i.kind === "goal");
+  const key = (g: Goal) => [g.declaration, g.name, g.line, formatCounterexample(counterexample(g.notes))];
+  assert.deepEqual(human.map(key), viaJson.map(key));
+});

@@ -186,7 +186,8 @@ export function counterexample(notes: string[]): Value[] {
     }
     pos = sep.lastIndex;
   }
-  return out;
+  // the function's own arguments first, then what the compiler made up on the way
+  return [...out.filter((v) => v.name.startsWith("args.")), ...out.filter((v) => !v.name.startsWith("args."))];
 }
 
 export function formatCounterexample(values: Value[]): string {

@@ -130,7 +130,7 @@ export function locateCargoRattle(env: Env, setting: string): Located {
     return {
       missing:
         setting.trim() !== ""
-          ? `The setting rattle.compilerPath (${setting.trim()}) has no cargo-rattle in it.`
+          ? `The setting rattle.compilerPath (${setting.trim()}) has no cargo-rattle in it. Rattle 0.1.0-preview.2 or later has one: ${INSTALL_URL}`
           : `Rattle is not installed here: install it from ${INSTALL_URL}.`,
     };
   }

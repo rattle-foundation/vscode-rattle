@@ -1,4 +1,4 @@
-from std.Path use ap, refl, ◌≡◌
+from std.Path use refl, ◌≡◌
 
 -- The natural numbers: zero, and one more than a natural number.
 data Nat : Type 0 where
@@ -10,13 +10,8 @@ plus : Nat → Nat → Nat
 plus zero m = m
 plus (suc n) m = suc (plus n m)
 
--- 0 + n = n holds by the definition alone.
-zero_plus : (n : Nat) → plus zero n ≡ n
-unfolding plus
-zero_plus n = refl
-
--- n + 0 = n needs induction on n.
+-- n + 0 = n needs induction on n. The step is still open: the ? is a goal.
 plus_zero : (n : Nat) → plus n zero ≡ n
 unfolding plus
 plus_zero zero = refl
-plus_zero (suc n) = plus_zero n
+plus_zero (suc n) = ?

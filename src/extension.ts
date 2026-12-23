@@ -33,17 +33,23 @@ export interface Api {
   check(folder: string): Promise<void>;
   statusText(): string;
   anttRunning(): boolean;
+  /** The sentence that was shown because no compiler was found, if any */
+  missingMessage(): string | undefined;
+  runs(): number;
 }
 
 const out = vscode.window.createOutputChannel("Rattle");
 const proofDiagnostics = vscode.languages.createDiagnosticCollection("rattle-proof");
 const checkDiagnostics = vscode.languages.createDiagnosticCollection("rattle-check");
 const states = new Map<string, PackageState>();
-const running = new Map<string, Running>();
+const running = new Map<string, Running & { mode: "check" | "prove" }>();
 const answers = new Map<string, Goal>(); // by uri + code, for the code action
 let status: vscode.StatusBarItem;
 let client: LanguageClient | undefined;
 let warnedMissing = false;
+let missingShown: string | undefined;
+let runCount = 0;
+const latest = new Map<string, number>();
 let jsonSupport = new Map<string, boolean>();
 
 function env(): Env {
@@ -82,6 +88,7 @@ function cargoRattle(): Command | undefined {
     return r.found;
   }
   out.appendLine(r.missing);
+  missingShown = r.missing;
   if (!warnedMissing) {
     warnedMissing = true;
     const open = "Open the install page";
@@ -294,19 +301,31 @@ async function supportsJson(cmd: Command, cwd: string): Promise<boolean> {
   return yes;
 }
 
-async function runPackage(folder: string, mode: "check" | "prove"): Promise<void> {
+async function runPackage(folder: string, mode: "check" | "prove", explicit = false): Promise<void> {
   if (!trusted()) {
-    void vscode.window.showWarningMessage("Rattle runs programs only in a trusted workspace. Trust this folder to check or prove.");
+    // a save says nothing; a command that the person asked for says why it did nothing
+    if (explicit) {
+      void vscode.window.showWarningMessage("Rattle runs programs only in a trusted workspace. Trust this folder to check or prove.");
+    }
     return;
   }
   const cmd = cargoRattle();
   if (!cmd) {
     return;
   }
-  running.get(folder)?.stop();
+  const active = running.get(folder);
+  if (active && active.mode === "prove" && mode === "check") {
+    return; // a save during a proof must not end the proof
+  }
+  active?.stop();
+  const mine = (latest.get(folder) ?? 0) + 1; // a run that a newer one has taken over from must not write its result
+  latest.set(folder, mine);
   const previous = states.get(folder);
   setState(folder, { phase: mode === "prove" ? "proving" : "checking", goals: 0, errors: 0 });
   const json = mode === "prove" && (await supportsJson(cmd, folder));
+  if (latest.get(folder) !== mine) {
+    return;
+  }
   const args = mode === "prove" ? (json ? ["prove", "--message-format", "json"] : ["prove"]) : ["check"];
   out.appendLine(`$ ${[path.basename(cmd.file), ...args].join(" ")}   (in ${folder})`);
 
@@ -339,10 +358,15 @@ async function runPackage(folder: string, mode: "check" | "prove"): Promise<void
       out.appendLine(l);
     },
   );
-  running.set(folder, handle);
+  const entry = Object.assign(handle, { mode });
+  running.set(folder, entry);
+  runCount++;
   const result = await handle.done;
-  if (running.get(folder) === handle) {
+  if (running.get(folder) === entry) {
     running.delete(folder);
+  }
+  if (latest.get(folder) !== mine) {
+    return; // a newer run took this place over: its result is the one that counts
   }
   if (result.stopped) {
     setState(folder, { phase: "unproved", goals: 0, errors: 0, note: "The run was stopped." });
@@ -407,7 +431,15 @@ async function runPackage(folder: string, mode: "check" | "prove"): Promise<void
 // The AnTT language server
 // ---------------------------------------------------------------------------------------------
 
-async function startAntt(context: vscode.ExtensionContext): Promise<void> {
+let anttQueue: Promise<void> = Promise.resolve();
+
+/** One start or restart at a time: two at once would start two servers, and every diagnostic would show twice. */
+function startAntt(context: vscode.ExtensionContext): Promise<void> {
+  anttQueue = anttQueue.then(() => startAnttNow(context));
+  return anttQueue;
+}
+
+async function startAnttNow(context: vscode.ExtensionContext): Promise<void> {
   await stopAntt();
   if (!trusted() || !config().get<boolean>("antt.enable", true)) {
     return;
@@ -467,7 +499,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
       return;
     }
     await vscode.workspace.saveAll(false);
-    await runPackage(f, "prove");
+    await runPackage(f, "prove", true);
   };
 
   context.subscriptions.push(
@@ -476,7 +508,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
       const f = packageOfActive();
       if (f) {
         await vscode.workspace.saveAll(false);
-        await runPackage(f, "check");
+        await runPackage(f, "check", true);
       }
     }),
     vscode.commands.registerCommand("rattle.cancel", () => {
@@ -532,6 +564,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     check: (f) => runPackage(f, "check"),
     statusText: () => status.text,
     anttRunning: () => client !== undefined,
+    missingMessage: () => missingShown,
+    runs: () => runCount,
   };
 }
 

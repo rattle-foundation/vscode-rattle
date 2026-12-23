@@ -1,33 +1,49 @@
-// Runs inside VS Code. Each suite opens a file of the workspace, runs the command, and checks what the user would see.
+// Runs inside VS Code. Each suite does what a person would do, and checks what the person would see.
 import * as vscode from "vscode";
 import * as assert from "node:assert/strict";
+import * as fs from "node:fs";
 import * as path from "node:path";
 import { execFile } from "node:child_process";
 
 interface Api {
-  state(folder: string): { phase: string; goals: number; errors: number } | undefined;
+  state(folder: string): { phase: string; goals: number; errors: number; note?: string } | undefined;
   prove(folder: string): Promise<void>;
   check(folder: string): Promise<void>;
   statusText(): string;
   anttRunning(): boolean;
+  missingMessage(): string | undefined;
+  runs(): number;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const theme = process.env.THEME ?? "dark";
 
-function shot(name: string): Promise<void> {
+async function shot(name: string, keepNotifications = false): Promise<void> {
   const dir = process.env.SHOTS;
   if (!dir) {
-    return Promise.resolve();
+    return;
   }
-  // `import` of ImageMagick, in the container, on the virtual display of xvfb. No shell.
-  return new Promise((resolve) => {
-    execFile("import", ["-window", "root", path.join(dir, `${name}.png`)], () => resolve());
+  await vscode.commands.executeCommand("workbench.action.closeAuxiliaryBar");
+  if (!keepNotifications) {
+    // the banner "All installed extensions are temporarily disabled" belongs to the test setup, not to the picture
+    await vscode.commands.executeCommand("notifications.clearAll");
+  }
+  await sleep(500);
+  // `import` of ImageMagick on the virtual screen of xvfb. An argument list, no shell.
+  await new Promise<void>((resolve) => {
+    execFile("import", ["-window", "root", path.join(dir, `${name}-${theme}.png`)], () => resolve());
   });
 }
 
-async function waitFor(what: string, f: () => boolean, ms = 60000): Promise<void> {
+function count(pattern: string): Promise<number> {
+  return new Promise((resolve) => {
+    execFile("pgrep", ["-fc", pattern], (_e, out) => resolve(Number(String(out).trim()) || 0));
+  });
+}
+
+async function waitFor(what: string, f: () => boolean | Promise<boolean>, ms = 60000): Promise<void> {
   const end = Date.now() + ms;
-  while (!f()) {
+  while (!(await f())) {
     if (Date.now() > end) {
       throw new Error(`timed out waiting for ${what}`);
     }
@@ -35,83 +51,254 @@ async function waitFor(what: string, f: () => boolean, ms = 60000): Promise<void
   }
 }
 
-async function packageSuite(expect: "refused" | "proved"): Promise<void> {
-  const folder = vscode.workspace.workspaceFolders![0].uri.fsPath;
-  const file = vscode.Uri.file(path.join(folder, "src", "main.rt"));
-  const doc = await vscode.workspace.openTextDocument(file);
-  await vscode.window.showTextDocument(doc);
-  assert.equal(doc.languageId, "rattle");
-  const ext = vscode.extensions.getExtension<Api>("rattle-foundation.rattle")!;
-  const api = await ext.activate();
-  await vscode.workspace.getConfiguration("rattle").update("compilerPath", process.env.RATTLE_PKG, vscode.ConfigurationTarget.Global);
+const folder = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
+const setCompiler = (v: string | undefined) => vscode.workspace.getConfiguration("rattle").update("compilerPath", v, vscode.ConfigurationTarget.Global);
 
-  await api.check(folder);
-  assert.equal(api.state(folder)?.phase, "unproved", "after check: types fine, nothing proved");
-  assert.match(api.statusText(), /not proved/);
+async function open(rel: string): Promise<vscode.TextEditor> {
+  const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(folder(), rel)));
+  return vscode.window.showTextDocument(doc);
+}
 
-  const run = api.prove(folder);
-  await waitFor("proving", () => api.state(folder)?.phase === "proving", 5000);
-  assert.match(api.statusText(), /proving/);
-  await shot(`${expect}-1-proving`);
-  await run;
+async function api(): Promise<Api> {
+  return vscode.extensions.getExtension<Api>("rattle-foundation.rattle")!.activate();
+}
 
-  const diags = vscode.languages.getDiagnostics(file).filter((d) => d.source === "rattle");
+// ---------------------------------------------------------------------------------------------
+
+async function pictures(expect: "refused" | "proved"): Promise<void> {
+  const ed = await open("src/main.rt");
+  assert.equal(ed.document.languageId, "rattle");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  const f = folder();
+  await a.check(f);
+  assert.equal(a.state(f)?.phase, "unproved");
+  assert.match(a.statusText(), /not proved/);
+  await shot(`${expect}-0-checked`);
+  await a.prove(f);
+  const diags = vscode.languages.getDiagnostics(ed.document.uri).filter((d) => d.source === "rattle");
   if (expect === "refused") {
-    assert.equal(api.state(folder)?.phase, "refused");
-    assert.match(api.statusText(), /refused/);
-    assert.equal(diags.length, 1, JSON.stringify(diags.map((d) => d.message)));
-    assert.match(diags[0].message, /^Counterexample: args\.x = 0\n/);
-    assert.match(diags[0].message, /Refused goal `returns` of `double`/);
-    assert.equal(diags[0].range.start.line, 7, "line 8, as the compiler counts it");
-    await vscode.window.showTextDocument(doc, { selection: diags[0].range });
+    assert.equal(a.state(f)?.phase, "refused");
+    assert.match(a.statusText(), /refused \(2\)/);
+    assert.equal(diags.length, 2, JSON.stringify(diags.map((d) => d.message)));
+    assert.match(diags[0].message, /^Counterexample: args\.x = \d+, args\.y = \d+/);
+    assert.equal(diags[0].range.start.line, 6, "line 7, as the compiler counts it");
+    await vscode.window.showTextDocument(ed.document, { selection: new vscode.Range(6, 8, 6, 8) });
     await vscode.commands.executeCommand("workbench.actions.view.problems");
+    await sleep(800);
     await vscode.commands.executeCommand("editor.action.showHover");
   } else {
-    assert.equal(api.state(folder)?.phase, "proved");
-    assert.match(api.statusText(), /proved/);
+    assert.equal(a.state(f)?.phase, "proved");
+    assert.match(a.statusText(), /proved/);
     assert.equal(diags.length, 0);
+    await vscode.commands.executeCommand("workbench.actions.view.problems");
   }
-  await sleep(1500);
-  await shot(`${expect}-2-result`);
-
+  await sleep(2000);
+  await shot(`${expect}-1-result`);
   if (expect === "proved") {
-    // an edit makes the proof stale: the item must not go on saying "proved"
-    const ed = vscode.window.activeTextEditor!;
-    await ed.edit((b) => b.insert(new vscode.Position(0, 0), "// edited\n"));
-    await waitFor("not proved after an edit", () => api.state(folder)?.phase === "unproved", 5000);
-    assert.match(api.statusText(), /not proved/);
-    await shot("proved-3-edited");
+    await vscode.window.activeTextEditor!.edit((b) => b.insert(new vscode.Position(0, 0), "// edited\n"));
+    await waitFor("not proved after an edit", () => a.state(f)?.phase === "unproved", 5000);
+    assert.match(a.statusText(), /not proved/);
   }
 }
 
-async function anttSuite(): Promise<void> {
-  const folder = vscode.workspace.workspaceFolders![0].uri.fsPath;
-  const file = vscode.Uri.file(path.join(folder, "src", "Lib.antt"));
-  const doc = await vscode.workspace.openTextDocument(file);
-  await vscode.window.showTextDocument(doc);
-  assert.equal(doc.languageId, "antt");
-  await vscode.workspace.getConfiguration("rattle").update("compilerPath", process.env.RATTLE_PKG, vscode.ConfigurationTarget.Global);
-  const ext = vscode.extensions.getExtension<Api>("rattle-foundation.rattle")!;
-  const api = await ext.activate();
-  await vscode.commands.executeCommand("rattle.restartAntt");
-  await waitFor("antt lsp", () => api.anttRunning(), 30000);
-  await waitFor("a diagnostic from antt", () => vscode.languages.getDiagnostics(file).length > 0, 60000);
-  const d = vscode.languages.getDiagnostics(file);
-  assert.ok(d.some((x) => x.severity === vscode.DiagnosticSeverity.Error), JSON.stringify(d.map((x) => x.message)));
-  await vscode.window.showTextDocument(doc, { selection: d[0].range });
+async function checkError(): Promise<void> {
+  const ed = await open("src/main.rt");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  const f = folder();
+  const text = ed.document.getText();
+  const at = text.indexOf("max(3, 7));");
+  assert.ok(at >= 0);
+  // a call with one argument too many, on line 12
+  await ed.edit((b) => b.replace(new vscode.Range(ed.document.positionAt(at), ed.document.positionAt(at + 10)), "max(3, 7, 9));"));
+  await ed.document.save(); // the check on save runs by itself
+  await waitFor("the check", () => a.state(f)?.phase === "refused", 60000);
+  const d = vscode.languages.getDiagnostics(ed.document.uri).filter((x) => x.source === "rattle");
+  console.log("check diagnostics: " + JSON.stringify(d.map((x) => [x.range.start.line + 1, x.range.start.character + 1, x.message])));
+  assert.equal(d.length >= 1, true);
+  assert.equal(d[0].range.start.line, 11, "line 12");
+  assert.equal(d[0].severity, vscode.DiagnosticSeverity.Error);
+  assert.match(a.statusText(), /refused/);
   await vscode.commands.executeCommand("workbench.actions.view.problems");
   await sleep(1500);
-  await shot("antt-1-lsp");
+  await shot("check-error");
+  // the fix, saved: the error goes
+  await ed.edit((b) => b.replace(new vscode.Range(ed.document.positionAt(at), ed.document.positionAt(at + 14)), "max(3, 7));"));
+  await ed.document.save();
+  await waitFor("the error gone", () => vscode.languages.getDiagnostics(ed.document.uri).filter((x) => x.source === "rattle").length === 0, 60000);
 }
 
+async function anttGoal(): Promise<void> {
+  const ed = await open("src/Lib.antt");
+  assert.equal(ed.document.languageId, "antt");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  await vscode.commands.executeCommand("rattle.restartAntt");
+  await waitFor("antt lsp", () => a.anttRunning(), 30000);
+  await waitFor("a diagnostic from antt", () => vscode.languages.getDiagnostics(ed.document.uri).length > 0, 60000);
+  const d = vscode.languages.getDiagnostics(ed.document.uri);
+  console.log("antt diagnostics: " + JSON.stringify(d.map((x) => [x.severity, x.range.start.line + 1, x.message])));
+  assert.ok(d.some((x) => x.range.start.line === 16), "a diagnostic at the line of the ?");
+  await vscode.window.showTextDocument(ed.document, { selection: new vscode.Range(16, 20, 16, 20) });
+  await vscode.commands.executeCommand("workbench.actions.view.problems");
+  await sleep(1500);
+  await vscode.commands.executeCommand("editor.action.showHover");
+  await sleep(2000);
+  await shot("antt-goal");
+}
+
+// ---------------------------------------------------------------------------------------------
+// The first minute
+// ---------------------------------------------------------------------------------------------
+
+async function emptyFolder(): Promise<void> {
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  assert.equal(vscode.window.activeTextEditor, undefined);
+  await sleep(1500);
+  assert.equal(a.runs(), 0);
+  // the commands, with nothing open: no crash, no run
+  await vscode.commands.executeCommand("rattle.prove");
+  await vscode.commands.executeCommand("rattle.check");
+  assert.equal(a.runs(), 0);
+  await shot("first-empty-folder");
+}
+
+async function loose(): Promise<void> {
+  const ed = await open("loose.rt");
+  assert.equal(ed.document.languageId, "rattle");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  await ed.edit((b) => b.insert(new vscode.Position(0, 0), "// edit\n"));
+  await ed.document.save();
+  await vscode.commands.executeCommand("rattle.prove");
+  await sleep(1500);
+  assert.equal(a.runs(), 0, "a file of no package starts nothing");
+  assert.equal(a.statusText().includes("proved") && !a.statusText().includes("not proved"), false);
+  await shot("first-loose-file");
+}
+
+async function noCompiler(): Promise<void> {
+  const ed = await open("src/main.rt");
+  const a = await api();
+  await setCompiler("");
+  await ed.edit((b) => b.insert(new vscode.Position(0, 0), "// edit\n"));
+  await ed.document.save();
+  await waitFor("the message", () => a.missingMessage() !== undefined, 10000);
+  assert.match(a.missingMessage()!, /https:\/\/rattle-foundation\.github\.io\/install\//);
+  assert.equal(a.runs(), 0);
+  await sleep(1500);
+  await shot("first-no-compiler", true);
+}
+
+async function noJson(): Promise<void> {
+  // RATTLE_PKG is a stand-in whose `prove --help` has no --message-format: the text is read
+  const ed = await open("src/main.rt");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  await a.prove(folder());
+  assert.equal(a.state(folder())?.phase, "refused");
+  const d = vscode.languages.getDiagnostics(ed.document.uri).filter((x) => x.source === "rattle");
+  assert.equal(d.length, 2, JSON.stringify(d.map((x) => x.message)));
+  assert.match(d[0].message, /^Counterexample: args\.x = \d+, args\.y = \d+/);
+  assert.equal(d[0].range.start.line, 6);
+  await vscode.commands.executeCommand("workbench.actions.view.problems");
+  await sleep(1500);
+  await shot("first-no-json");
+}
+
+async function oldPackage(): Promise<void> {
+  // a folder that is a package of preview 1: no cargo-rattle in it
+  const ed = await open("src/main.rt");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  await ed.edit((b) => b.insert(new vscode.Position(0, 0), "// edit\n"));
+  await ed.document.save();
+  await waitFor("the message", () => a.missingMessage() !== undefined, 10000);
+  assert.match(a.missingMessage()!, /has no cargo-rattle in it/);
+  await sleep(1500);
+  await shot("first-old-package", true);
+}
+
+async function slow(): Promise<void> {
+  const ed = await open("src/main.rt");
+  const a = await api();
+  const f = folder();
+  await setCompiler(process.env.RATTLE_PKG);
+  const cfg = vscode.workspace.getConfiguration("rattle");
+  await cfg.update("proveOnSave", false, vscode.ConfigurationTarget.Global);
+  void vscode.commands.executeCommand("rattle.prove");
+  await waitFor("proving", () => a.state(f)?.phase === "proving", 10000);
+  await waitFor("the slow process", async () => (await count("sleep 70")) === 1, 10000);
+  assert.equal(a.runs(), 1);
+  assert.match(a.statusText(), /proving/);
+  await shot("first-slow-1-proving");
+  // a save while proving: the check that would follow does not touch the proof
+  await ed.edit((b) => b.insert(new vscode.Position(0, 0), "// one\n"));
+  await ed.document.save();
+  await sleep(1500);
+  assert.equal(a.runs(), 1, "a save during a proof starts no second run");
+  assert.equal(a.state(f)?.phase, "proving");
+  // with prove on save, a second save replaces the proof: still one process, never two
+  await cfg.update("proveOnSave", true, vscode.ConfigurationTarget.Global);
+  await ed.edit((b) => b.insert(new vscode.Position(0, 0), "// two\n"));
+  await ed.document.save();
+  await waitFor("the second run", () => a.runs() === 2, 10000);
+  await sleep(1500);
+  assert.equal(await count("sleep 70"), 1, "exactly one proof process after the second save");
+  assert.equal(a.state(f)?.phase, "proving");
+  // stop it, from the status item's command
+  await vscode.commands.executeCommand("rattle.cancel");
+  await waitFor("stopped", () => a.state(f)?.phase === "unproved", 10000);
+  await sleep(1000);
+  assert.equal(await count("sleep 70"), 0, "nothing of the proof is left running");
+  assert.match(a.statusText(), /not proved/);
+  await shot("first-slow-2-stopped");
+}
+
+async function dirty(): Promise<void> {
+  const ed = await open("src/main.rt");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  const f = folder();
+  await a.prove(f);
+  assert.equal(a.state(f)?.phase, "proved");
+  // an unsaved change that breaks the contract: the proof command saves it, and says what is true of it
+  const text = ed.document.getText();
+  const at = text.indexOf("if x < y { y } else { x }");
+  assert.ok(at >= 0);
+  await ed.edit((b) => b.replace(new vscode.Range(ed.document.positionAt(at), ed.document.positionAt(at + 25)), "if x < y { x } else { y }"));
+  assert.equal(ed.document.isDirty, true);
+  assert.match(a.statusText(), /not proved/, "the edit made the proof stale");
+  await vscode.commands.executeCommand("rattle.prove");
+  await waitFor("the result", () => a.state(f)?.phase === "refused", 60000);
+  assert.equal(ed.document.isDirty, false, "the proof command saved the file first");
+  assert.ok(fs.readFileSync(path.join(f, "src", "main.rt"), "utf8").includes("if x < y { x } else { y }"));
+  await sleep(1500);
+  await shot("first-dirty");
+}
+
+const suites: Record<string, () => Promise<void>> = {
+  refused: () => pictures("refused"),
+  proved: () => pictures("proved"),
+  "antt-goal": anttGoal,
+  "check-error": checkError,
+  empty: emptyFolder,
+  loose,
+  "no-compiler": noCompiler,
+  "no-json": noJson,
+  "old-package": oldPackage,
+  slow,
+  dirty,
+};
+
 export async function run(): Promise<void> {
-  const suite = process.env.RATTLE_E2E_SUITE;
-  if (suite === "refused" || suite === "proved") {
-    await packageSuite(suite);
-  } else if (suite === "antt") {
-    await anttSuite();
-  } else {
-    throw new Error(`unknown suite ${String(suite)}`);
+  const name = process.env.RATTLE_E2E_SUITE ?? "";
+  const s = suites[name];
+  if (!s) {
+    throw new Error(`unknown suite ${name}`);
   }
-  console.log(`e2e ${suite}: ok`);
+  await s();
+  console.log(`e2e ${name} (${theme}): ok`);
 }

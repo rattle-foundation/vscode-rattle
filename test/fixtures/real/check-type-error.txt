@@ -1,0 +1,9 @@
+    Checking max_proved v0.1.0 (/home/u1/t/te)
+error: a macro can't handle these tokens yet
+  --> src/main.rt:12:5
+   |
+12 |     println!("max(3, "7") is {}.", max(3, 7));
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+found 1 error
+error: could not compile `max_proved`
