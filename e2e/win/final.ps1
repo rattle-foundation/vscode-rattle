@@ -41,7 +41,7 @@ function Suite($name, $folder) {
     Set-Location $work
     node out\e2e\e2e\run.js $name $folder dark 2>&1 | Out-String -Width 200
   } -ArgumentList $work, $name, $folder, $pkg, $antt, $ext
-  if (Wait-Job $job -Timeout 300) { (Receive-Job $job) -split "`n" | Select-String -Pattern "^(diagnostics|after prove|said|antt diag|eol of|e2e |Exit code|.*AssertionError|.*Error:)" | ForEach-Object { $_.Line } }
+  if (Wait-Job $job -Timeout 300) { (Receive-Job $job) -split "`n" | Select-String -Pattern "^(diagnostics|after prove|said|antt diag|eol of|formatted by|message:|e2e |Exit code|.*AssertionError|.*Error:)" | ForEach-Object { $_.Line } }
   else { "TIMEOUT"; Stop-Job $job; Get-Process Code* -ErrorAction SilentlyContinue | Stop-Process -Force }
 }
 
@@ -50,6 +50,7 @@ Remove-Item -Recurse -Force $ws -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $ws | Out-Null
 Push-Location $ws; & "$pkg\cargo-rattle.exe" new "max proj" --name maxproj 2>&1 | ForEach-Object { "$_" }; Pop-Location
 Suite "win" "$ws\max proj"
+Suite "format-real" "$ws\max proj"
 
 $aw = "$root\anttws dir\naturals"
 Remove-Item -Recurse -Force "$root\anttws dir" -ErrorAction SilentlyContinue
