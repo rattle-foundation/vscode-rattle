@@ -1,0 +1,105 @@
+// Runs only on Windows, with RATTLE_WIN_PKG = the unpacked Windows package (with a `python` folder beside cargo-rattle.exe).
+// Real file system, real processes: finding cargo-rattle through the setting, through %USERPROFILE%\.rattle\current and through PATH,
+// reading its output in a folder with spaces, and stopping a process tree.
+import { test } from "node:test";
+import * as assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { execFileSync } from "node:child_process";
+import { Command, Env, locateAntt, locateCargoRattle } from "../src/locate";
+import { capture, run } from "../src/runner";
+import { parseHuman } from "../src/messages";
+
+const pkg = process.env.RATTLE_WIN_PKG;
+const skip = process.platform !== "win32" || !pkg ? "needs Windows and RATTLE_WIN_PKG" : false;
+
+const env = (home: string, pathEntries: string[]): Env => ({
+  platform: "win32",
+  home,
+  pathEntries,
+  isFile: (p) => fs.existsSync(p) && fs.statSync(p).isFile(),
+  isDir: (p) => fs.existsSync(p) && fs.statSync(p).isDirectory(),
+});
+
+function found(r: ReturnType<typeof locateCargoRattle>): Command {
+  assert.ok("found" in r, JSON.stringify(r));
+  return r.found;
+}
+
+test("the setting, as a folder and as the program", { skip }, () => {
+  const e = env("C:\\nowhere", []);
+  const a = found(locateCargoRattle(e, pkg!));
+  assert.equal(a.origin, "setting");
+  assert.equal(path.basename(a.file).toLowerCase(), "cargo-rattle.exe");
+  assert.deepEqual(a.prefix, []);
+  const b = found(locateCargoRattle(e, a.file));
+  assert.equal(b.file, a.file);
+});
+
+test("%USERPROFILE%\\.rattle\\current, a junction to the package", { skip }, () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "home with space "));
+  fs.mkdirSync(path.join(home, ".rattle"));
+  fs.symlinkSync(pkg!, path.join(home, ".rattle", "current"), "junction");
+  const c = found(locateCargoRattle(env(home, []), ""));
+  assert.equal(c.origin, "current");
+  assert.match(c.file.toLowerCase(), /cargo-rattle\.exe$/);
+});
+
+test("PATH, and a relative entry of PATH is not used", { skip }, () => {
+  const c = found(locateCargoRattle(env("C:\\nowhere", ["", ".", pkg!]), ""));
+  assert.equal(c.origin, "path");
+  process.chdir(pkg!); // a relative entry would now find it
+  const none = locateCargoRattle(env("C:\\nowhere", [".", ""]), "");
+  assert.ok("missing" in none);
+});
+
+test("antt is not in the Windows package, and is said so by returning nothing", { skip }, () => {
+  const c = found(locateCargoRattle(env("C:\\nowhere", []), pkg!));
+  assert.equal(locateAntt(env("C:\\nowhere", []), "", c), undefined);
+});
+
+test("cargo-rattle runs, new + check in a folder with spaces, and an error has its address", { skip }, async () => {
+  const c = found(locateCargoRattle(env("C:\\nowhere", []), pkg!));
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "a folder with spaces "));
+  const v = await capture(c, ["--version"], base);
+  assert.match(v.text, /cargo rattle 0\.1\.0/);
+  assert.equal((await capture(c, ["new", "max proj", "--name", "maxproj"], base)).exitStatus, 0);
+  const proj = path.join(base, "max proj");
+  const main = path.join(proj, "src", "main.rt");
+  fs.writeFileSync(main, fs.readFileSync(main, "utf8").replace("double(21)", "double(21, 3)"));
+  const r = await capture(c, ["check"], proj);
+  assert.equal(r.exitStatus, 101);
+  const e = parseHuman(r.text).problems.find((p) => p.file !== undefined)!;
+  assert.deepEqual([e.file, e.line], ["src/main.rt", 14]);
+  assert.ok(fs.existsSync(path.join(proj, e.file!)), "the address leads to the file when joined to the package folder");
+});
+
+test("prove says in a sentence that Windows proves nothing", { skip }, async () => {
+  const c = found(locateCargoRattle(env("C:\\nowhere", []), pkg!));
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "p "));
+  await capture(c, ["new", "p1"], base);
+  const r = await capture(c, ["prove", "--message-format", "json"], path.join(base, "p1"));
+  assert.equal(r.exitStatus, 1);
+  assert.match(r.text, /`prove` is for Linux only/);
+});
+
+test("stop ends the whole tree of a run, not only its first process", { skip }, async () => {
+  const cmd: Command = { exe: path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe"), prefix: ["/c", "ping", "-n", "60", "127.0.0.1"], file: "cmd", origin: "path" };
+  const pings = () => {
+    try {
+      return execFileSync("tasklist", ["/FI", "IMAGENAME eq PING.EXE", "/NH"], { encoding: "utf8" }).split("\n").filter((l) => /PING\.EXE/i.test(l)).length;
+    } catch {
+      return -1;
+    }
+  };
+  const before = pings();
+  const r = run(cmd, [], os.tmpdir(), () => undefined, () => undefined);
+  await new Promise((res) => setTimeout(res, 3000));
+  assert.equal(pings(), before + 1, "the child of cmd.exe is running");
+  r.stop();
+  const result = await r.done;
+  assert.equal(result.stopped, true);
+  await new Promise((res) => setTimeout(res, 2000));
+  assert.equal(pings(), before, "no process of the tree is left");
+});

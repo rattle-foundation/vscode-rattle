@@ -1,0 +1,1 @@
+{"reason":"prove-finished","version":1,"verdict":"failed","exit_status":1,"goals":0,"errors":0,"message":"cargo rattle: `prove` is for Linux only: nothing models Windows, so nothing there is proved"}

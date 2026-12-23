@@ -39,7 +39,8 @@ async function main(): Promise<void> {
     extensionDevelopmentPath: project,
     extensionTestsPath: path.resolve(__dirname, "suite"),
     extensionTestsEnv: { RATTLE_E2E_SUITE: suite, THEME: theme },
-    launchArgs: workspace === "none" ? args : [workspace, ...args],
+    // test-electron starts Windows programs through a shell and does not quote: a folder with spaces needs its own quotes
+    launchArgs: (workspace === "none" ? args : [workspace, ...args]).map((a) => (process.platform === "win32" && /\s/.test(a) ? `"${a}"` : a)),
   });
 }
 

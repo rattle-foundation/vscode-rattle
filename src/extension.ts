@@ -129,14 +129,26 @@ function packageOfActive(): string | undefined {
   return first && fs.existsSync(path.join(first, "Rattle.json")) ? first : undefined;
 }
 
+const told = new Set<string>();
+
+/** A sentence that cargo-rattle said about why it did nothing: once for a save, every time for a command */
+function tell(message: string, explicit: boolean): void {
+  if (explicit || !told.has(message)) {
+    told.add(message);
+    void vscode.window.showWarningMessage(`Rattle: ${message}`);
+  }
+}
+
 function setState(folder: string, s: PackageState): void {
   states.set(folder, s);
   renderStatus();
 }
 
+const WINDOWS_NOTE = process.platform === "win32" ? "Rattle on Windows proves nothing: nothing models Windows, so cargo-rattle prove is for Linux only. Saving still checks the code and its types." : undefined;
+
 function statusLabel(s: PackageState | undefined): { text: string; tip: string } {
   if (!s) {
-    return { text: "$(circle-outline) Rattle: not proved", tip: "Nothing has been proved in this package. Click to prove it." };
+    return { text: "$(circle-outline) Rattle: not proved", tip: WINDOWS_NOTE ?? "Nothing has been proved in this package. Click to prove it." };
   }
   switch (s.phase) {
     case "checking":
@@ -151,7 +163,7 @@ function statusLabel(s: PackageState | undefined): { text: string; tip: string }
         tip: s.note ?? `${s.goals} open goal(s), ${s.errors} error(s). Click to prove again.`,
       };
     default:
-      return { text: "$(circle-outline) Rattle: not proved", tip: s.note ?? "The code was read and its types checked. No contract has been proved. Click to prove the package." };
+      return { text: "$(circle-outline) Rattle: not proved", tip: s.note ?? WINDOWS_NOTE ?? "The code was read and its types checked. No contract has been proved. Click to prove the package." };
   }
 }
 
@@ -373,7 +385,9 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
     return;
   }
   if (result.failure) {
-    setState(folder, { phase: "refused", goals: 0, errors: 1, note: `cargo-rattle could not be started: ${result.failure}` });
+    const why = `cargo-rattle could not be started: ${result.failure}`;
+    setState(folder, { phase: "unproved", goals: 0, errors: 0, note: why });
+    tell(why, explicit);
     return;
   }
 
@@ -402,6 +416,21 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
     goals = rep.goals;
     problems = rep.problems;
     verdict = result.exitStatus === 0 ? (mode === "prove" ? "proved" : undefined) : "refused";
+  }
+  // cargo-rattle itself refused to run, in a sentence of its own ("`prove` is for Linux only ...", "this needs Python 3.11 ..."):
+  // say it in those words, and do not call the code refused
+  let cannot: string | undefined;
+  const fin = items.find((i) => i.kind === "finished");
+  if (json && fin && fin.kind === "finished" && fin.verdict === "failed") {
+    cannot = fin.message?.replace(/^cargo[ -]rattle: /, "");
+  }
+  if (!cannot && result.exitStatus !== 0 && goals.length === 0 && problems.every((p) => p.file === undefined)) {
+    cannot = text.find((l) => /^cargo[ -]rattle: /.test(l))?.replace(/^cargo[ -]rattle: /, "");
+  }
+  if (cannot) {
+    setState(folder, { phase: "unproved", goals: 0, errors: 0, note: cannot });
+    tell(cannot, explicit);
+    return;
   }
   const errorCount = problems.filter((p) => p.severity === "error").length;
   const collection = mode === "prove" ? proofDiagnostics : checkDiagnostics;

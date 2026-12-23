@@ -183,7 +183,7 @@
     "build": "node scripts/build.mjs",
     "compile:e2e": "tsc -p e2e/tsconfig.json",
     "compile:tests": "tsc -p tsconfig.test.json",
-    "test": "npm run compile:tests && node --test \"out/test/*.test.js\"",
+    "test": "npm run compile:tests && node scripts/test.mjs",
     "package": "npm run build && vsce package --no-dependencies -o rattle-0.1.0.vsix",
     "snapshots": "npm run compile:tests && node scripts/snapshots.mjs"
   },

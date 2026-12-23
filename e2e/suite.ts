@@ -129,6 +129,35 @@ async function checkError(): Promise<void> {
   await waitFor("the error gone", () => vscode.languages.getDiagnostics(ed.document.uri).filter((x) => x.source === "rattle").length === 0, 60000);
 }
 
+// On Windows, with the Windows package: a package of `cargo-rattle new`, in a folder with spaces.
+async function windows(): Promise<void> {
+  const ed = await open("src/main.rt");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  const f = folder();
+  const text = ed.document.getText();
+  const at = text.indexOf("double(21)");
+  assert.ok(at >= 0);
+  await ed.edit((b) => b.replace(new vscode.Range(ed.document.positionAt(at), ed.document.positionAt(at + 10)), "double(21, 3)"));
+  await ed.document.save();
+  await waitFor("the check", () => a.state(f)?.phase === "refused", 60000);
+  const d = vscode.languages.getDiagnostics(ed.document.uri).filter((x) => x.source === "rattle");
+  console.log("diagnostics: " + JSON.stringify(d.map((x) => [x.range.start.line + 1, x.range.start.character + 1, x.message])) + " in " + f);
+  assert.equal(d.length >= 1, true);
+  assert.equal(d[0].range.start.line, 13);
+  await ed.edit((b) => b.replace(new vscode.Range(ed.document.positionAt(at), ed.document.positionAt(at + 13)), "double(21)"));
+  await ed.document.save();
+  await waitFor("the check without error", () => a.state(f)?.phase === "unproved", 60000);
+  await a.prove(f);
+  const s = a.state(f);
+  console.log("after prove: " + JSON.stringify(s));
+  assert.equal(s?.phase, "unproved");
+  assert.match(s?.note ?? "", /^`prove` is for Linux only/);
+  assert.equal(vscode.languages.getDiagnostics(ed.document.uri).filter((x) => x.source === "rattle").length, 0);
+  // a stop: a proof cannot run here, so stop what a check does not even start; the process tree is tested in test/win.test.ts
+  assert.equal(a.anttRunning(), false, "no antt in the Windows package");
+}
+
 async function anttGoal(): Promise<void> {
   const ed = await open("src/Lib.antt");
   assert.equal(ed.document.languageId, "antt");
@@ -283,6 +312,7 @@ const suites: Record<string, () => Promise<void>> = {
   refused: () => pictures("refused"),
   proved: () => pictures("proved"),
   "antt-goal": anttGoal,
+  win: windows,
   "check-error": checkError,
   empty: emptyFolder,
   loose,

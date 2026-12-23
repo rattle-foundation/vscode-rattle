@@ -146,3 +146,22 @@ test("recorded text and JSON agree on the same refused function", () => {
   const key = (g: Goal) => [g.declaration, g.name, g.line, formatCounterexample(counterexample(g.notes))];
   assert.deepEqual(human.map(key), viaJson.map(key));
 });
+
+// Recorded on the Windows test machine with the Windows package of preview 2, in the folder `C:\rattle\work dir\max proj`.
+test("Windows: a check error has a relative address with forward slashes, whatever the folder is called", () => {
+  const rep = parseHuman(real("win-check-error.txt"));
+  const e = rep.problems[0];
+  assert.deepEqual([e.message, e.file, e.line, e.column], ["this call takes 1 argument, but has 2", "src/main.rt", 14, 48]);
+});
+
+test("Windows: a drive letter and spaces in an address are kept whole", () => {
+  const rep = parseHuman("error: boom\n --> C:\\rattle\\work dir\\max proj\\src\\main.rt:3:9\n  |\n");
+  assert.deepEqual([rep.problems[0].file, rep.problems[0].line, rep.problems[0].column], ["C:\\rattle\\work dir\\max proj\\src\\main.rt", 3, 9]);
+});
+
+test("Windows: prove says that it is for Linux only, as a verdict of failed with a sentence", () => {
+  const fin = parseJsonLine(json("real-win-prove.jsonl").trim());
+  assert.ok(fin && fin.kind === "finished");
+  assert.equal(fin.verdict, "failed");
+  assert.match(fin.message ?? "", /`prove` is for Linux only/);
+});
