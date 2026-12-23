@@ -7,3 +7,4 @@
 - `cargo-rattle check` on save, and `cargo-rattle prove` as a command: each open goal at its line, the counterexample first when the compiler names one, and a status item (not proved, proving, proved, refused).
 - The AnTT language server (`antt lsp`) for `.antt` files, when `antt` is found.
 - Finding the compiler: the setting `rattle.compilerPath`, then `~/.rattle/current`, then `PATH`.
+- Format Document for `.rt` files through `cargo-rattle fmt --stdin`, when the package has that command. Never on save by itself.

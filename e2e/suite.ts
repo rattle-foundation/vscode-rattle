@@ -12,6 +12,9 @@ interface Api {
   statusText(): string;
   anttRunning(): boolean;
   anttMissingMessage(): string | undefined;
+  formatterOffered(): boolean;
+  formatMessage(): string | undefined;
+  refreshFormatter(): Promise<void>;
   missingMessage(): string | undefined;
   runs(): number;
 }
@@ -211,6 +214,92 @@ async function windowsNewAntt(): Promise<void> {
   assert.ok(d.some((x) => /no `mod` line names this file/.test(x.message)), "antt took the file and asks for its mod line");
 }
 
+// ---------------------------------------------------------------------------------------------
+// Format Document
+// ---------------------------------------------------------------------------------------------
+
+const formatDoc = () => vscode.commands.executeCommand("editor.action.formatDocument");
+
+async function prepareFormat(): Promise<{ ed: vscode.TextEditor; a: Api }> {
+  const ed = await open("src/main.rt");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  await a.refreshFormatter();
+  return { ed, a };
+}
+
+// A stand-in cargo-rattle whose `fmt --stdin` takes trailing blanks off, and refuses text with BAD_SYNTAX
+async function formatStandin(): Promise<void> {
+  const { ed, a } = await prepareFormat();
+  assert.equal(a.formatterOffered(), true, "the command is listed, so the formatter is offered");
+  await ed.edit((b) => b.insert(new vscode.Position(0, 0), "// blanks   \n"));
+  await formatDoc();
+  await waitFor("the text formatted", () => !/ +\n/.test(ed.document.getText()), 20000);
+  // not on save by itself
+  await ed.edit((b) => b.insert(new vscode.Position(0, 0), "// again   \n"));
+  await ed.document.save();
+  await sleep(2500);
+  assert.match(ed.document.getText(), /again +\n/, "saving does not format");
+  // an error of the formatter: a message, and the text stays as it is
+  await ed.edit((b) => b.insert(new vscode.Position(1, 0), "BAD_SYNTAX   \n"));
+  const before = ed.document.getText();
+  await formatDoc();
+  await waitFor("the message", () => a.formatMessage() !== undefined, 20000);
+  assert.match(a.formatMessage()!, /line 2: syntax error/);
+  assert.equal(ed.document.getText(), before);
+  await shot("format-message", true);
+}
+
+// The command is not in the package (preview 1, preview 2, the first round): no formatter, and no word about it
+async function formatNone(): Promise<void> {
+  const { ed, a } = await prepareFormat();
+  assert.equal(a.formatterOffered(), false);
+  await ed.edit((b) => b.insert(new vscode.Position(0, 0), "// blanks   \n"));
+  const before = ed.document.getText();
+  await formatDoc();
+  await sleep(2500);
+  assert.equal(ed.document.getText(), before);
+  assert.equal(a.formatMessage(), undefined);
+}
+
+// The real cargo-rattle fmt of the second round, with rattle_format beside the compiler
+async function formatReal(): Promise<void> {
+  const { ed, a } = await prepareFormat();
+  assert.equal(a.formatterOffered(), true);
+  const messy = ed.document.getText().replace("fn max(x: u8, y: u8)", "fn  max( x:u8,y:u8 )");
+  assert.notEqual(messy, ed.document.getText());
+  await ed.edit((b) => b.replace(new vscode.Range(ed.document.positionAt(0), ed.document.positionAt(ed.document.getText().length)), messy));
+  const want = await new Promise<string>((resolve, reject) => {
+    const c = execFile(path.join(process.env.RATTLE_PKG!, "cargo-rattle"), ["fmt", "--stdin"], { cwd: folder(), maxBuffer: 1 << 24 }, (e, out) => (e ? reject(e) : resolve(out)));
+    c.stdin!.end(messy);
+  });
+  assert.notEqual(want, messy, "the real formatter changes the messy text");
+  await formatDoc();
+  await waitFor("the text formatted", () => ed.document.getText() === want, 30000);
+  console.log("formatted by the real cargo-rattle fmt, " + want.split("\n").length + " lines");
+  // a second run changes nothing
+  await formatDoc();
+  await sleep(3000);
+  assert.equal(ed.document.getText(), want);
+  // CRLF stays CRLF
+  await ed.edit((b) => b.setEndOfLine(vscode.EndOfLine.CRLF));
+  await ed.edit((b) => b.insert(new vscode.Position(0, 0), "//   crlf   \n"));
+  await formatDoc();
+  await sleep(4000);
+  const t = ed.document.getText();
+  assert.equal(ed.document.eol, vscode.EndOfLine.CRLF);
+  assert.equal(/(^|[^\r])\n/.test(t), false, "every line end is CRLF");
+  // a text that does not parse: a message, and nothing changes
+  await ed.edit((b) => b.insert(new vscode.Position(ed.document.lineCount - 1, 0), "fn (\n"));
+  const before = ed.document.getText();
+  await formatDoc();
+  await waitFor("the message", () => a.formatMessage() !== undefined, 30000);
+  console.log("message: " + a.formatMessage());
+  assert.equal(ed.document.getText(), before);
+  assert.match(a.formatMessage()!, /syntax error|expected|line \d+/i);
+  await shot("format-real-message", true);
+}
+
 async function anttGoal(): Promise<void> {
   const ed = await open("src/Lib.antt");
   assert.equal(ed.document.languageId, "antt");
@@ -365,6 +454,9 @@ const suites: Record<string, () => Promise<void>> = {
   refused: () => pictures("refused"),
   proved: () => pictures("proved"),
   "antt-goal": anttGoal,
+  "format-standin": formatStandin,
+  "format-none": formatNone,
+  "format-real": formatReal,
   win: windows,
   "win-antt": windowsAntt,
   "win-lf": windowsNewAntt,

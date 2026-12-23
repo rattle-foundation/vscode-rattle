@@ -12,6 +12,10 @@ Rattle is a Rust-like language whose contracts are proved. This extension runs t
 
 The pictures are real output of a Rattle package of preview 2, in VS Code 1.151 on Linux, with the `.vsix` installed the way you would install it (`code --install-extension`). The first shows `max` with its branches swapped, as the compiler refuses it.
 
+## Another extension with the same name
+
+saadfikri has published an extension of the same name, `saadfikri.rattle-mac`, in the Marketplace. It has a language server, snippets and run buttons. Both extensions color `.rt` files, so install only one of them for now. The plan is to bring the two together in this repository.
+
 ## What it does
 
 **Highlighting.** `.rt` files are colored as Rust plus the words of contracts: `requires`, `ensures`, `ghost`, `total_if`, `panics_only_if`, `spec`, `always`, `canceled` and `prove!`. The braces of a clause hold AnTT, and are colored as AnTT. `.antt` files have their own grammar, the one that ships with AnTT. Comments, brackets, indentation and snippets for a contract (`contract`, `requires`, `ensures`, `ghost`, `prove`) and for `proofs/Lib.antt` (`proofs-lib`, `proofs-answer`) are included.
@@ -37,6 +41,8 @@ The quick fix on a goal copies the text that answers it, ready to paste into `pr
 "Proved" means what `cargo-rattle prove` says it means: the code meets its contracts, under the assumptions that Rattle's threat model lists. It says nothing about whether the contracts say enough. Read them.
 
 **AnTT.** For `.antt` files the extension starts `antt lsp`: diagnostics, hover, go to definition, semantic colors and formatting, as far as `antt` offers them.
+
+**Format Document.** When the Rattle package has `cargo-rattle fmt` (packages after preview 2), Format Document on a `.rt` file runs `cargo-rattle fmt --stdin`: all-LF and all-CRLF files keep their line ends, and a file that does not parse, or has mixed line ends, gets a message and is not changed. It never formats on save by itself. To have that, set `"[rattle]": { "editor.formatOnSave": true }` yourself. With a package that has no such command (preview 1 and 2), the extension offers no formatter and says nothing.
 
 ## Install
 
@@ -67,6 +73,7 @@ An entry of `PATH` that is empty or relative is never used, so a project that yo
 | `rattle.checkOnSave` | on | `cargo-rattle check` when a `.rt` file is saved |
 | `rattle.proveOnSave` | off | `cargo-rattle prove` when a `.rt` or `.antt` file of a package is saved |
 | `rattle.antt.enable` | on | Start `antt lsp` for `.antt` files |
+| `rattle.format.enable` | on | Offer `cargo-rattle fmt` for Format Document, when the package has it |
 
 ## Safety
 

@@ -8,7 +8,7 @@ mkdir -p "$SHOTS" "$HOME/ws"
 cd "$HOME/ext"
 
 # stand-ins for a compiler, each a program of its own
-mkdir -p "$HOME/shim-nojson" "$HOME/shim-slow" "$HOME/shim-mark" "$HOME/oldpkg/std"
+mkdir -p "$HOME/shim-fmt" "$HOME/shim-nofmt" "$HOME/shim-nojson" "$HOME/shim-slow" "$HOME/shim-mark" "$HOME/oldpkg/std"
 cat > "$HOME/shim-nojson/cargo-rattle" <<SH
 #!/bin/bash
 # a cargo-rattle whose prove has no --message-format, as the one of an older package
@@ -19,6 +19,23 @@ cat > "$HOME/shim-slow/cargo-rattle" <<SH
 #!/bin/bash
 # a proof that takes more than a minute
 if [ "\$1" = prove ] && [ "\$2" != --help ]; then echo "     Proving (a slow stand-in)" >&2; sleep 70; fi
+exec $PKG/cargo-rattle "\$@"
+SH
+cat > "$HOME/shim-fmt/cargo-rattle" <<SH
+#!/bin/bash
+# a cargo-rattle that lists fmt: its fmt --stdin takes trailing blanks off and refuses text with BAD_SYNTAX
+if [ "\$1" = --help ]; then echo "usage: cargo rattle [-h] [--version]"; echo "  {build,run,check,prove,fmt,clean} ..."; exit 0; fi
+if [ "\$1" = fmt ] && [ "\$2" = --stdin ]; then
+  in=\$(cat)
+  case "\$in" in *BAD_SYNTAX*) echo "error: <stdin>: line 2: syntax error (a stand-in)" >&2; exit 1;; esac
+  printf '%s\n' "\$in" | sed 's/[ \t]*\$//'; exit 0
+fi
+exec $PKG/cargo-rattle "\$@"
+SH
+cat > "$HOME/shim-nofmt/cargo-rattle" <<SH
+#!/bin/bash
+# the help of a package without the command fmt
+if [ "\$1" = --help ]; then $PKG/cargo-rattle --help | sed 's/fmt,//g'; exit 0; fi
 exec $PKG/cargo-rattle "\$@"
 SH
 for p in cargo-rattle antt; do
@@ -75,7 +92,7 @@ JSON
   return 0
 }
 
-want=("$@"); [ ${#want[@]} = 0 ] && want=(refused:dark refused:light proved:dark proved:light antt-goal:dark antt-goal:light check-error:dark empty:dark loose:dark no-compiler:dark no-json:dark old-package:dark slow:dark dirty:dark trust:dark)
+want=("$@"); [ ${#want[@]} = 0 ] && want=(refused:dark refused:light proved:dark proved:light antt-goal:dark antt-goal:light check-error:dark empty:dark loose:dark no-compiler:dark no-json:dark old-package:dark slow:dark dirty:dark format-standin:dark format-none:dark format-real:dark trust:dark)
 rc=0
 for w in "${want[@]}"; do
   s=${w%%:*}; t=${w##*:}
@@ -91,6 +108,9 @@ for w in "${want[@]}"; do
     old-package) fresh a max-proved;   run $s $t a "$HOME/oldpkg" ;;
     slow)        fresh a max-proved;   run $s $t a "$HOME/shim-slow" ;;
     dirty)       fresh a max-proved;   run $s $t a "$PKG" ;;
+    format-standin) fresh a max-proved; run $s $t a "$HOME/shim-fmt" ;;
+    format-none) fresh a max-proved;   run $s $t a "$HOME/shim-nofmt" ;;
+    format-real) fresh a max-proved;   run $s $t a "$PKG" ;;
     trust)       trust untrusted; trust trusted ;;
   esac || rc=1
 done
