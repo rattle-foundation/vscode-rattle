@@ -195,3 +195,13 @@ test("goalMessage: a fact over several lines keeps its lines under its name", ()
   };
   assert.match(goalMessage(g), /Known facts:\n {2}if-x-y: \{ value : ℕ; branch :\n {4}if-x-y : \{ is : args\.x < args\.y; \}\n {4}value-is : if-x-y\.value ≡ args\.x$/);
 });
+
+test("preview 3: the tactic's new wording ('Take `x` = `0`: the hypotheses hold') gives the same values", () => {
+  const notes = [
+    "change the statement, or bring in a hypothesis that rules out the values shown \u2014 `grind_qf`: the goal does not follow.",
+    "Take `known.args.x` = `0`, `known.y` = `3`: the hypotheses hold, and the goal fails, since `Rattle.hello.crate.contracts.double-ensures-as-written {\ud835\udcc1} record {} known.this-call`",
+    "does not hold",
+  ];
+  assert.equal(formatCounterexample(counterexample(notes)), "args.x = 0, y = 3");
+  assert.deepEqual(counterexample(["nothing to see"]), []);
+});

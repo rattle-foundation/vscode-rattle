@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # A day of work in a real VS Code on a virtual screen: opens each kind of folder and does what a person does.
 # Runs inside the container (user u1). EXT=the extension folder (built), PKG=the unpacked Rattle package.
-# Usage: walk.sh CASE...    CASE: new new-space new-umlaut type borrow contract goal single single-file nocompiler trust-off trust-on close
+# Usage: walk.sh CASE...    CASE: new new-space new-umlaut type borrow contract goal single single-file nocompiler trust-off trust-on hostile close
 set -u
 EXT=${EXT:-$HOME/ext}; PKG=${RATTLE_PKG_DIR:-/pkg/rattle-x86_64-linux}
 export SHOTS=${SHOTS:-$HOME/shots}; mkdir -p "$SHOTS" "$HOME/ws" "$HOME/shim-slow" "$HOME/shim-mark"
@@ -46,6 +46,10 @@ for c in "$@"; do
       newpkg hello; mkdir -p "$HOME/ws/hello/.vscode"; rm -f /tmp/shim-ran
       printf '{"rattle.compilerPath": "%s"}\n' "$HOME/shim-mark" > "$HOME/ws/hello/.vscode/settings.json"
       if [ "$c" = trust-off ]; then go walk-trust "$HOME/ws/hello" TRUST=0 RATTLE_PKG_UNSET=1 RATTLE_PKG=; else go walk-trust "$HOME/ws/hello" RATTLE_PKG=; fi ;;
+    hostile)     newpkg hello; mkdir -p "$HOME/shim-hostile"; cp "$EXT/e2e/shims/hostile-cargo-rattle" "$HOME/shim-hostile/cargo-rattle"; chmod +x "$HOME/shim-hostile/cargo-rattle"
+                 ln -s /dev/zero "$HOME/ws/hello/src/zero.rt"; go walk-hostile "$HOME/ws/hello" RATTLE_PKG="$HOME/shim-hostile" ;;
+    close-real)  newpkg hello; go walk-close-real "$HOME/ws/hello"
+                 sleep 1; echo "left behind (real compiler):"; ps -eo pid,pgid,args | grep -E 'cargo-rattle|/rattle |/antt |rattle_format' | grep -v -E 'grep|ps -eo' ; echo "-- end of list" ;;
     close)       newpkg hello; go walk-close "$HOME/ws/hello" RATTLE_PKG="$HOME/shim-slow"
                  sleep 2; left=$(pgrep -fc 'sleep 70'); echo "left behind: $left"; [ "$left" = 0 ] || rc=1 ;;
   esac

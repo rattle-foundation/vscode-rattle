@@ -110,7 +110,7 @@ An entry of `PATH` that is empty or relative is never used, so a project that yo
 
 ## Tested
 
-- 60 unit tests (9 of them run only on Windows, with the Windows package): the grammar (snapshots of 11 real files, and all 4455 `.rt` and `.antt` files of the repository leave no region open), the reading of the compiler's messages on recorded output (text and JSON), the text of a goal, and the search for the compiler.
+- 69 unit tests (9 of them run only on Windows, with the Windows package): the grammar (snapshots of 11 real files, and all 4455 `.rt` and `.antt` files of the repository leave no region open), the reading of the compiler's messages on recorded output (text and JSON), the text of a goal, and the search for the compiler.
 - Every push runs, on Linux and on Windows, a day of work in a real VS Code against the released Rattle package of preview 2 (checked against its `SHA256SUMS`): a new package in a folder named `hello`, `my proj` and `Übung größe`; a type error and a borrow error at their line and column after saving (one error is counted once); on Linux a wrong contract and an open goal with counterexample and known facts; *Run* ends with status 0; a `.rt` file of no package; no compiler (each command says so); on Linux, a window closed during a proof leaves no process; and a window that is not trusted starts no program, while a `.vscode/settings.json` that names a compiler counts in no window, trusted or not.
 - Format Document with the real `cargo-rattle fmt` of the package (a messy file is formatted, a second run changes nothing, CRLF stays CRLF, a file that does not parse gets a message) on Linux and on Windows.
 - By hand, with the `.vsix` installed into an ordinary VS Code: the two pictures above.

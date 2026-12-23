@@ -33,6 +33,8 @@ export interface Goal {
   facts: Fact[];
   notes: string[];
   paste: PasteText[];
+  /** `broken_by.text` of cargo-rattle from preview 3: the numbers that break the goal, in the user's names, as one sentence */
+  brokenBy?: { how: "ran" | "fits"; text: string };
 }
 
 export interface Problem {
@@ -57,7 +59,17 @@ export interface Finished {
   message: string | null;
 }
 
-export type Item = Goal | Problem | Finished;
+/** The last line of `check` and `watch` (preview 3). `proved` is false there, whatever else is true. */
+export interface CheckFinished {
+  kind: "check-finished";
+  verdict: "checks" | "refused" | "failed";
+  exitStatus: number;
+  errors: number;
+  warnings: number;
+  message: string | null;
+}
+
+export type Item = Goal | Problem | Finished | CheckFinished;
 
 export class UnsupportedVersion extends Error {}
 
@@ -89,7 +101,7 @@ export function parseJsonLine(line: string): Item | undefined {
   }
   if (o.version !== 1) {
     // A reader refuses a version that it does not know.
-    if (reason === "goal" || reason === "error" || reason === "prove-finished") {
+    if (reason === "goal" || reason === "error" || reason === "prove-finished" || reason === "check-finished") {
       throw new UnsupportedVersion(`cargo-rattle prints JSON version ${String(o.version)}, which this extension does not read`);
     }
     return undefined;
@@ -116,6 +128,7 @@ export function parseJsonLine(line: string): Item | undefined {
           }))
         : [],
       notes: Array.isArray(o.notes) ? (o.notes as unknown[]).filter((n): n is string => typeof n === "string") : [],
+      brokenBy: brokenBy(o.broken_by),
       paste: Array.isArray(o.paste)
         ? (o.paste as Record<string, unknown>[]).map((p) => ({
             purpose: str(p.purpose) ?? "other",
@@ -137,6 +150,17 @@ export function parseJsonLine(line: string): Item | undefined {
       rendered: str(o.rendered) ?? "",
     };
   }
+  if (reason === "check-finished") {
+    const verdict = (["checks", "refused", "failed"] as const).find((v) => v === o.verdict) ?? "failed";
+    return {
+      kind: "check-finished",
+      verdict,
+      exitStatus: num(o.exit_status) ?? 1,
+      errors: num(o.errors) ?? 0,
+      warnings: num(o.warnings) ?? 0,
+      message: str(o.message) ?? null,
+    };
+  }
   if (reason === "prove-finished") {
     const verdict = (["proved", "refused", "timed_out", "failed"] as const).find((v) => v === o.verdict) ?? "failed";
     return {
@@ -151,6 +175,61 @@ export function parseJsonLine(line: string): Item | undefined {
   return undefined;
 }
 
+function brokenBy(v: unknown): Goal["brokenBy"] {
+  if (typeof v !== "object" || v === null) {
+    return undefined; // null, absent (cargo-rattle before preview 3) or something we do not know
+  }
+  const b = v as Record<string, unknown>;
+  const text = str(b.text);
+  return text === undefined || text.trim() === "" ? undefined : { how: b.how === "ran" ? "ran" : "fits", text };
+}
+
+/**
+ * Text that came out of a compiler, for a place that renders links (a notification turns `[x](https://...)` into a link) or
+ * that a person reads as a sentence of the extension. Control characters and the marks that reorder text are removed, the
+ * link form is broken, and the length is capped. A diagnostic's own message needs no markdown guard (it is plain text); the
+ * control characters and the length apply to it as well.
+ */
+export function plain(s: string, max = 600): string {
+  const t = s
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+    .replace(/\]\s*\(/g, "] (")
+    .replace(/\r?\n/g, " ");
+  return t.length > max ? t.slice(0, max - 3) + "..." : t;
+}
+
+export interface Judgment {
+  /** "proved" only when everything agrees; "refused" when the compiler said so; "unclear" when what came is not a whole answer */
+  verdict: "proved" | "refused" | "timed_out" | "failed" | "unclear";
+  why?: string;
+}
+
+/**
+ * What a `prove --message-format json` run proved. A word of the last line is not enough: the line must be the only one of its
+ * kind and the last one of the stream, the process must have ended with status 0 as the line says, and no goal or error may
+ * stand beside it. Text that a package makes the tools print cannot make a run look proved: it can only make it unclear.
+ */
+export function judgeProve(items: Item[], exitStatus: number | null): Judgment {
+  const fins = items.filter((i): i is Finished => i.kind === "finished");
+  if (fins.length === 0) {
+    return { verdict: "unclear", why: "The output ended without a verdict; nothing counts as proved." };
+  }
+  if (fins.length > 1 || items[items.length - 1] !== fins[0]) {
+    return { verdict: "unclear", why: "The output has more than one verdict, or text after it; nothing counts as proved." };
+  }
+  const fin = fins[0];
+  if (fin.verdict !== "proved") {
+    return { verdict: fin.verdict };
+  }
+  const goals = items.filter((i) => i.kind === "goal").length;
+  const errors = items.filter((i) => i.kind === "error" && i.severity === "error").length;
+  if (exitStatus !== 0 || fin.exitStatus !== 0 || goals > 0 || errors > 0 || fin.goals !== 0 || fin.errors !== 0) {
+    return { verdict: "unclear", why: "The verdict says proved, but the rest of the output does not agree; nothing counts as proved." };
+  }
+  return { verdict: "proved" };
+}
+
 export interface Value {
   name: string;
   value: string;
@@ -162,11 +241,18 @@ export interface Value {
  */
 export function counterexample(notes: string[]): Value[] {
   const joined = notes.join(" ").replace(/\s+/g, " ");
+  // preview 2 says "... the goal fails, where it asks for `...`, at `known.args.x` = `0`"; the compiler of preview 3 says
+  // "Take `known.args.x` = `0`: the hypotheses hold, and the goal fails, since ..."
+  const take = /(?:^|\. )Take (?=`)/.exec(joined);
   const at = joined.lastIndexOf(" at `");
-  if (at < 0) {
+  let tail: string;
+  if (at >= 0) {
+    tail = joined.slice(at + 4);
+  } else if (take) {
+    tail = joined.slice(take.index + take[0].length);
+  } else {
     return [];
   }
-  const tail = joined.slice(at + 4);
   const out: Value[] = [];
   const pair = /`([^`]+)`\s*=\s*`([^`]*)`/y;
   let pos = 0;
@@ -380,8 +466,15 @@ function trimBlank(lines: string[]): string[] {
 
 /** The text under a goal's line in the editor: the counterexample first, then the goal, then what may be used to prove it. */
 export function goalMessage(g: Goal): string {
-  const ce = counterexample(g.notes);
+  // with `broken_by` (preview 3) the same numbers come in the user's own names and, where it could, from a run: that sentence
+  // takes the place of the line that read them out of the tactic's note
+  const ce = g.brokenBy ? [] : counterexample(g.notes);
   const parts: string[] = [];
+  if (g.brokenBy) {
+    // the sentence has its own beginning ("broken by: ..." or "values at this goal: ...")
+    const t = plain(g.brokenBy.text, 500);
+    parts.push(t.charAt(0).toUpperCase() + t.slice(1));
+  }
   if (ce.length > 0) {
     parts.push(`Counterexample: ${formatCounterexample(ce)}`);
   }

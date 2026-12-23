@@ -41,10 +41,10 @@ jobs:
           ls
       - name: Tools for the virtual screen
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick libsecret-1-0
-      - name: A day of work in a real VS Code (folders with a space and an umlaut, type, borrow, contract and open-goal errors, Run, no package, no compiler)
+      - name: A day of work in a real VS Code (folders with a space and an umlaut, type, borrow, contract and open-goal errors, Run, no package, no compiler, a hostile package)
         run: |
           export RATTLE_PKG_DIR="$RUNNER_TEMP/rattle/rattle-x86_64-linux" EXT="$PWD" SHOTS="$RUNNER_TEMP/shots"
-          bash e2e/walk.sh new new-space new-umlaut type borrow contract goal single single-file nocompiler close
+          bash e2e/walk.sh new new-space new-umlaut type borrow contract goal single single-file nocompiler hostile close
       - name: Format Document with the real cargo-rattle fmt, and a folder that is not trusted starts no program, and a setting of the folder never counts
         run: |
           export RATTLE_PKG_DIR="$RUNNER_TEMP/rattle/rattle-x86_64-linux"

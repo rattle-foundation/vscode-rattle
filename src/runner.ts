@@ -1,6 +1,7 @@
 // Starts cargo-rattle. Always an argument list and never a shell string; the working folder is the package's.
 
 import { spawn, ChildProcess } from "node:child_process";
+import * as path from "node:path";
 import { Command } from "./locate";
 import type { FilterResult } from "./fmt";
 
@@ -16,22 +17,37 @@ export interface Running {
   stop(): void;
 }
 
-function lines(onLine: (l: string) => void): { push(chunk: string): void; flush(): void } {
+/** The longest line that is kept whole. A package that makes the compiler print a line of megabytes must not fill the memory of the editor. */
+export const MAX_LINE = 1 << 20;
+
+export function lines(onLine: (l: string) => void): { push(chunk: string): void; flush(): void } {
   let pending = "";
+  let skipping = false; // inside a line that was cut at MAX_LINE: ignore the rest of it
   return {
     push(chunk) {
       pending += chunk;
       let i: number;
       while ((i = pending.indexOf("\n")) >= 0) {
-        onLine(pending.slice(0, i).replace(/\r$/, ""));
+        if (skipping) {
+          skipping = false;
+        } else {
+          onLine(pending.slice(0, i).replace(/\r$/, ""));
+        }
         pending = pending.slice(i + 1);
+      }
+      if (pending.length > MAX_LINE) {
+        if (!skipping) {
+          onLine(pending.slice(0, MAX_LINE) + " [line cut]");
+        }
+        skipping = true;
+        pending = "";
       }
     },
     flush() {
-      if (pending !== "") {
+      if (pending !== "" && !skipping) {
         onLine(pending.replace(/\r$/, ""));
-        pending = "";
       }
+      pending = "";
     },
   };
 }
@@ -88,7 +104,9 @@ function killTree(child: ChildProcess | undefined): void {
   }
   if (process.platform === "win32") {
     // taskkill /T ends the children too; an argument list, no shell
-    spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore", shell: false });
+    // by its full path: a bare name is looked for in the current folder first, and that can be a folder somebody else made
+    const taskkill = path.win32.join(process.env.SystemRoot ?? process.env.windir ?? "C:\\Windows", "System32", "taskkill.exe");
+    spawn(taskkill, ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore", shell: false });
     return;
   }
   try {

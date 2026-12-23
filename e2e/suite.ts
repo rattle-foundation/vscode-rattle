@@ -87,7 +87,7 @@ async function pictures(expect: "refused" | "proved"): Promise<void> {
     assert.equal(a.state(f)?.phase, "refused");
     assert.match(a.statusText(), /refused \(2\)/);
     assert.equal(diags.length, 2, JSON.stringify(diags.map((d) => d.message)));
-    assert.match(diags[0].message, /^Counterexample: args\.x = \d+, args\.y = \d+/);
+    assert.match(diags[0].message, /^(Counterexample: args\.x = \d+, args\.y = \d+|(Broken by|Values at this goal): [^\n]*\bx = \d+)/);
     assert.equal(diags[0].range.start.line, 6, "line 7, as the compiler counts it");
     await vscode.window.showTextDocument(ed.document, { selection: new vscode.Range(6, 8, 6, 8) });
     await vscode.commands.executeCommand("workbench.actions.view.problems");
@@ -375,7 +375,7 @@ async function noJson(): Promise<void> {
   assert.equal(a.state(folder())?.phase, "refused");
   const d = vscode.languages.getDiagnostics(ed.document.uri).filter((x) => x.source === "rattle");
   assert.equal(d.length, 2, JSON.stringify(d.map((x) => x.message)));
-  assert.match(d[0].message, /^Counterexample: args\.x = \d+, args\.y = \d+/);
+  assert.match(d[0].message, /^(Counterexample: args\.x = \d+, args\.y = \d+|(Broken by|Values at this goal): [^\n]*\bx = \d+)/);
   assert.equal(d[0].range.start.line, 6);
   await vscode.commands.executeCommand("workbench.actions.view.problems");
   await sleep(1500);
@@ -606,7 +606,7 @@ async function walkCase(c: string): Promise<void> {
   }
   if ((c === "contract" || c === "goal") && process.platform !== "win32") {
     assert.equal(diags.length, 1);
-    assert.match(diags[0].message, /^Counterexample: args\.x = \d+\nRefused goal/);
+    assert.match(diags[0].message, /^(Counterexample: args\.x = \d+|(Broken by|Values at this goal): [^\n]*\bx = \d+[^\n]*)\nRefused goal/);
     assert.match(diags[0].message, /\nKnown facts:\n {2}this-call: ThisCall\n {2}args: /);
   }
   if (c === "single") {
@@ -646,7 +646,66 @@ async function walkClose(): Promise<void> {
   await sleep(20000);
 }
 
+async function walkHostile(): Promise<void> {
+  // RATTLE_PKG holds e2e/shims/hostile-cargo-rattle, and src/zero.rt is a link to /dev/zero
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  await a.prove(folder());
+  const s = a.state(folder());
+  rec("hostile", "after-prove", { phase: s?.phase, note: s?.note, status: a.statusText() });
+  assert.equal(s?.phase, "refused", "a forged verdict line must not make the run proved");
+  assert.match(s?.note ?? "", /more than one verdict/);
+  assert.doesNotMatch(a.statusText(), /Rattle: proved/);
+  const inside = folder().toLowerCase();
+  const marked = vscode.languages.getDiagnostics().filter(([, ds]) => ds.some((d) => d.source === "rattle"));
+  for (const [uri] of marked) {
+    assert.ok(uri.fsPath.toLowerCase().startsWith(inside), `a diagnostic outside the folder: ${uri.fsPath}`);
+  }
+  const manifest = vscode.languages.getDiagnostics(vscode.Uri.file(path.join(folder(), "Rattle.json"))).map((d) => d.message);
+  rec("hostile", "manifest", { manifest });
+  assert.ok(manifest.some((m) => m.startsWith("In /etc/hostname:3: ")), JSON.stringify(manifest));
+  assert.ok(manifest.some((m) => /passwd:1: up$/.test(m)), JSON.stringify(manifest));
+  // `check` whose last line says failed, in a sentence with control characters, a link and a reordering mark
+  await a.check(folder());
+  const said = a.messages().filter((m) => m.startsWith("Rattle: "));
+  rec("hostile", "said", { said });
+  assert.ok(said.length >= 1);
+  for (const m of said) {
+    assert.doesNotMatch(m, /\]\(/, "no link form in a notification");
+    assert.doesNotMatch(m, /[\u0000-\u0008\u000b-\u001f\u202a-\u202e]/);
+  }
+  assert.ok(said.some((m) => m.includes("[click here] (https://example.org/x)")));
+}
+
+function ps(): Promise<string> {
+  return new Promise((resolve) => {
+    execFile("ps", ["-eo", "pid,pgid,args"], { maxBuffer: 1 << 22 }, (_e, out) => {
+      // what the compiler and the prover are; not this test's own lines
+      resolve(String(out).split("\n").filter((l) => /(cargo-rattle|\/rattle |\/antt |rattle_format)/.test(l) && !/ps -eo|vscode-rattle|code --|\/code/.test(l)).join("\n"));
+    });
+  });
+}
+
+async function walkCloseReal(): Promise<void> {
+  // the real compiler: close the window in the middle of a proof, then list what is still running
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  void vscode.commands.executeCommand("rattle.prove");
+  await waitFor("proving", () => a.state(folder())?.phase === "proving", 15000);
+  await sleep(9000);
+  rec("close-real", "during", { running: await ps() });
+  void vscode.commands.executeCommand("workbench.action.closeWindow");
+  await sleep(20000);
+}
+
+async function walkLeft(): Promise<void> {
+  rec("close-real", "after", { running: await ps() });
+}
+
 const suites: Record<string, () => Promise<void>> = {
+  "walk-close-real": walkCloseReal,
+  "walk-left": walkLeft,
+  "walk-hostile": walkHostile,
   "walk-new": () => walkCase("new"),
   "walk-type": () => walkCase("type"),
   "walk-borrow": () => walkCase("borrow"),
