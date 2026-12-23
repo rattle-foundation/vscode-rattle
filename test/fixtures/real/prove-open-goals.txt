@@ -1,0 +1,40 @@
+    Checking the proof kit of /pkg/rattle-x86_64-linux
+     Proving m4 v0.1.0 (.)
+error: `double` has goals that proofs/ doesn't answer
+ --> src/main.rt:4:1
+  |
+4 | fn double(x: u8) -> u8
+  | ^
+      this-call : ThisCall
+      args : { x : ℕ; }
+      requires : ⟦x < 128⟧ where x = args.x
+      ranges : { x : args.x < (2 ^ 8); }
+    goal overflow_add-result, line 8 : (args.x + args.x) < (2 ^ 8)
+    goal returns, line 8 : ⟦result ≡ x + x⟧ where x = args.x, result = args.x + args.x
+    to have the default tactic try every goal, put this line in proofs/Lib.antt:
+      pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+    or answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.m4.crate.needs use double-overflow_add-result-goal
+      pub double-overflow_add-result {𝓁} : double-overflow_add-result-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      double-overflow_add-result known = grind_qf
+
+error: `main` has goals that proofs/ doesn't answer
+  --> src/main.rt:13:1
+   |
+13 | fn main() {
+   | ^
+      this-call : ThisCall
+      lock_limit : main-lock_limit ≤ this-call.lock_limit
+      target : Target
+      target-width : address_space target ≡ 2 ^ usize_bits
+      enter_main : { result : ⊤; }
+    goal println!double-requires, line 14 : ⟦x < 128⟧ where x = 21
+    to have the default tactic try every goal, put this line in proofs/Lib.antt:
+      pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+    or answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.m4.crate.needs use main-println!double-requires-goal

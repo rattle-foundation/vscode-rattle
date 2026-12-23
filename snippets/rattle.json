@@ -1,0 +1,96 @@
+{
+  "Function with a contract": {
+    "prefix": ["contract", "fnc"],
+    "description": "A total function with a requires and an ensures clause",
+    "body": [
+      "#[total]",
+      "${1:pub }fn ${2:name}(${3:x}: ${4:u8}) -> ${5:u8}",
+      "    requires { ${6:x < 128} }",
+      "    ensures { ${7:result ≡ x + x} }",
+      "{",
+      "    $0",
+      "}"
+    ]
+  },
+  "requires clause": {
+    "prefix": "requires",
+    "description": "What every caller has to prove",
+    "body": ["requires { ${1:x < 128} }"]
+  },
+  "ensures clause": {
+    "prefix": "ensures",
+    "description": "What holds when the function returns",
+    "body": ["ensures { ${1:result ≡ x} }"]
+  },
+  "Named ensures clause": {
+    "prefix": "ensuresn",
+    "description": "An ensures clause with a name (its goal is returns-clause-NAME)",
+    "body": ["ensures ${1:name} { ${2:result ≡ x} }"]
+  },
+  "ghost import": {
+    "prefix": "ghost",
+    "description": "Bring a name of specs/ into a .rt file",
+    "body": ["ghost { from Rattle.${1:crate}.specs use ${2:name} };"]
+  },
+  "prove!": {
+    "prefix": "prove",
+    "description": "State a fact that several goals need, once",
+    "body": ["prove! { ${1:fact} };"]
+  },
+  "panics_only_if": {
+    "prefix": "panics_only_if",
+    "description": "If the function panics, this holds",
+    "body": ["panics_only_if { ${1:n ≡ 0} }"]
+  },
+  "total_if": {
+    "prefix": "total_if",
+    "description": "The function ends if this holds",
+    "body": ["total_if { ${1:forever ≡ false} }"]
+  },
+  "never_panics": {
+    "prefix": "never_panics",
+    "description": "The function does not panic",
+    "body": ["#[never_panics]"]
+  },
+  "main with output": {
+    "prefix": "main",
+    "description": "A main that prints, so it is unconfined",
+    "body": [
+      "#[unconfined]",
+      "fn main() {",
+      "    println!(\"${1:Hello, Rattle!}\");",
+      "}"
+    ]
+  },
+  "Closure with a contract": {
+    "prefix": "closurec",
+    "description": "A closure with clauses; its body is a block",
+    "body": [
+      "let ${1:next} = |${2:n}: ${3:u8}| -> ${3:u8}",
+      "    requires { ${4:n < 9} }",
+      "    ensures { ${5:result ≡ n + 1} }",
+      "{ ${0:n + 1} };"
+    ]
+  },
+  "Type with an invariant": {
+    "prefix": "invariant",
+    "description": "A struct with a ghost field that states its invariant",
+    "body": [
+      "#[derive(Drop)]",
+      "pub struct ${1:Even} {",
+      "    ${2:n}: ${3:u8},",
+      "    ghost ${4:even}: { ${5:n % 2 ≡ 0} },",
+      "}"
+    ]
+  },
+  "Test": {
+    "prefix": "test",
+    "description": "A test function (it is proved like any other)",
+    "body": [
+      "#[test]",
+      "fn ${1:name}() {",
+      "    $0",
+      "}"
+    ]
+  }
+}

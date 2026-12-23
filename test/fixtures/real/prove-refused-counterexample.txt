@@ -1,0 +1,26 @@
+    Checking the proof kit of /pkg/rattle-x86_64-linux
+     Proving m3 v0.1.0 (.)
+error: `double` has goals that its tactic doesn't prove
+ --> src/main.rt:4:1
+  |
+4 | fn double(x: u8) -> u8
+  | ^
+      this-call : ThisCall
+      args : { x : ℕ; }
+      requires : ⟦x < 128⟧ where x = args.x
+      ranges : { x : args.x < (2 ^ 8); }
+    goal returns, line 8 : ⟦result ≡ x + x + 1⟧ where x = args.x, result = args.x + args.x
+      -- change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
+      -- The hypotheses hold, and the goal fails, where it asks for `Rattle.m3.crate.contracts.double-ensures-as-written {𝓁} record {} known.this-call known.args.x (Prim.Native.Nat.◌+◌ known.args.x known.args.x)`
+      -- at `known.args.x` = `0`
+    if a goal is false, fix the code, its contract or an invariant
+    otherwise answer each goal in proofs/, like this:
+      from RattleGenerated.Prelude use ThisTarget
+      mod proofs ⦃this_target : ThisTarget⦄ where
+      from Rattle.m3.crate.needs use double-returns-goal
+      pub double-returns {𝓁} : double-returns-goal {𝓁}
+      -- A tactic sees inside an `unfoldable` spec only with the line `unfolding NAME` here.
+      double-returns known = grind_qf
+
+found 1 error
+error: the theorem of `m3` failed, so nothing is proved

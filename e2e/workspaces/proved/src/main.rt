@@ -1,0 +1,15 @@
+// `requires` and `ensures` are the contract of `double`. A build with proofs checks it.
+// `cargo rattle build` does not, and says so.
+#[total]
+fn double(x: u8) -> u8
+    requires { x < 128 }
+    ensures { result ≡ x + x }
+{
+    x + x
+}
+
+// `main` prints, so it needs `#[unconfined]`: it may do output, and no contract speaks for it.
+#[unconfined]
+fn main() {
+    println!("Hello, Rattle! Twice 21 is {}.", double(21));
+}

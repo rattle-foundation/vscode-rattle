@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["src/messages.ts", "src/locate.ts", "test/**/*.ts"]
+}

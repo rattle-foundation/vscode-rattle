@@ -1,0 +1,203 @@
+{
+  "name": "rattle",
+  "displayName": "Rattle",
+  "description": "Rattle and AnTT in VS Code: highlighting, open proof goals and counterexamples at their lines, and the AnTT language server.",
+  "version": "0.1.0",
+  "publisher": "rattle-foundation",
+  "license": "Apache-2.0",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rattle-foundation/vscode-rattle.git"
+  },
+  "homepage": "https://rattle-foundation.github.io/install/",
+  "bugs": {
+    "url": "https://github.com/rattle-foundation/rattle/issues"
+  },
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "keywords": [
+    "rattle",
+    "antt",
+    "proof",
+    "verification",
+    "contracts"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:rattle",
+    "onLanguage:antt",
+    "workspaceContains:**/Rattle.json"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "In a workspace that is not trusted, the extension colors code but runs no program: no check, no proof and no language server.",
+      "restrictedConfigurations": [
+        "rattle.compilerPath",
+        "rattle.anttPath"
+      ]
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "Highlighting works. Checking and proving need files on disk."
+    }
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "rattle",
+        "aliases": [
+          "Rattle",
+          "rattle"
+        ],
+        "extensions": [
+          ".rt"
+        ],
+        "configuration": "./language-configuration/rattle.json",
+        "icon": {
+          "light": "./media/file-icon.svg",
+          "dark": "./media/file-icon.svg"
+        }
+      },
+      {
+        "id": "antt",
+        "aliases": [
+          "AnTT",
+          "antt"
+        ],
+        "extensions": [
+          ".antt"
+        ],
+        "configuration": "./language-configuration/antt.json",
+        "icon": {
+          "light": "./media/file-icon.svg",
+          "dark": "./media/file-icon.svg"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "rattle",
+        "scopeName": "source.rattle",
+        "path": "./syntaxes/rattle.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.antt": "antt"
+        }
+      },
+      {
+        "language": "antt",
+        "scopeName": "source.antt",
+        "path": "./syntaxes/antt.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "rattle",
+        "path": "./snippets/rattle.json"
+      },
+      {
+        "language": "antt",
+        "path": "./snippets/antt.json"
+      }
+    ],
+    "commands": [
+      {
+        "command": "rattle.check",
+        "title": "Check the package (types, no proofs)",
+        "category": "Rattle"
+      },
+      {
+        "command": "rattle.prove",
+        "title": "Prove the package",
+        "category": "Rattle"
+      },
+      {
+        "command": "rattle.cancel",
+        "title": "Stop the running check or proof",
+        "category": "Rattle"
+      },
+      {
+        "command": "rattle.showOutput",
+        "title": "Show the compiler's output",
+        "category": "Rattle"
+      },
+      {
+        "command": "rattle.copyGoalAnswer",
+        "title": "Copy the text that answers this goal",
+        "category": "Rattle"
+      },
+      {
+        "command": "rattle.restartAntt",
+        "title": "Restart the AnTT language server",
+        "category": "Rattle"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "rattle.copyGoalAnswer",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Rattle",
+      "properties": {
+        "rattle.compilerPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The folder of the Rattle package (the one with `cargo-rattle` in it), or the `cargo-rattle` program itself. Empty: look in `~/.rattle/current`, then on `PATH`."
+        },
+        "rattle.anttPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The `antt` program, for `.antt` files. Empty: look beside `cargo-rattle`, in `~/.rattle/current`, then on `PATH`."
+        },
+        "rattle.checkOnSave": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Run `cargo-rattle check` when a `.rt` file is saved. It reads the code and checks its types and proves nothing."
+        },
+        "rattle.proveOnSave": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Run `cargo-rattle prove` when a `.rt` or `.antt` file of a package is saved. A proof takes seconds to minutes."
+        },
+        "rattle.antt.enable": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Start `antt lsp` for `.antt` files when `antt` is found."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "compile:e2e": "tsc -p e2e/tsconfig.json",
+    "compile:tests": "tsc -p tsconfig.test.json",
+    "test": "npm run compile:tests && node --test \"out/test/*.test.js\"",
+    "package": "npm run build && vsce package --no-dependencies -o rattle-0.1.0.vsix",
+    "snapshots": "npm run compile:tests && node scripts/snapshots.mjs"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/vscode": "1.91.0",
+    "@vscode/test-electron": "^2.5.2",
+    "@vscode/vsce": "^3.6.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.2.0"
+  }
+}

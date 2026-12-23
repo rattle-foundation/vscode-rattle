@@ -1,0 +1,13 @@
+**
+!package.json
+!README.md
+!CHANGELOG.md
+!LICENSE
+!NOTICE
+!dist/extension.js
+!syntaxes/*.json
+!snippets/*.json
+!language-configuration/*.json
+!media/icon.png
+!media/file-icon.svg
+!media/shots/*.png

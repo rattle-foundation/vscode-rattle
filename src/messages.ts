@@ -1,0 +1,378 @@
+// Reads what `cargo-rattle` prints. No dependency on VS Code: the tests run this on recorded output.
+//
+// Two readers give the same shapes:
+//   parseJsonLine  one line of `cargo-rattle prove --message-format json` (stack/cargo-rattle/PROVE-JSON.md)
+//   parseHuman     the text of `check` and `prove` for a person, for a cargo-rattle that has no JSON flag
+// A reader never invents a place: what the compiler gave no line for has none.
+
+export interface Fact {
+  name: string;
+  text: string;
+  given: boolean;
+}
+
+export interface PasteText {
+  purpose: string;
+  file: string;
+  text: string;
+}
+
+export type GoalStatus = "open" | "refused" | "timed_out";
+
+export interface Goal {
+  kind: "goal";
+  status: GoalStatus;
+  crate?: string;
+  declaration: string;
+  declarationAt?: { line: number; column: number };
+  name: string;
+  message: string;
+  file?: string;
+  line?: number;
+  column?: number;
+  facts: Fact[];
+  notes: string[];
+  paste: PasteText[];
+}
+
+export interface Problem {
+  kind: "error";
+  severity: "error" | "warning";
+  code: string | null;
+  message: string;
+  file?: string;
+  line?: number;
+  column?: number;
+  rendered: string;
+}
+
+export type Verdict = "proved" | "refused" | "timed_out" | "failed";
+
+export interface Finished {
+  kind: "finished";
+  verdict: Verdict;
+  exitStatus: number;
+  goals: number;
+  errors: number;
+  message: string | null;
+}
+
+export type Item = Goal | Problem | Finished;
+
+export class UnsupportedVersion extends Error {}
+
+const GOAL_STATUS: GoalStatus[] = ["open", "refused", "timed_out"];
+
+function str(v: unknown): string | undefined {
+  return typeof v === "string" ? v : undefined;
+}
+
+function num(v: unknown): number | undefined {
+  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+}
+
+/** One line of JSON output. Returns undefined for a line that is not JSON or whose `reason` is unknown. */
+export function parseJsonLine(line: string): Item | undefined {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith("{")) {
+    return undefined;
+  }
+  let o: Record<string, unknown>;
+  try {
+    o = JSON.parse(trimmed) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+  const reason = str(o.reason);
+  if (reason === undefined) {
+    return undefined;
+  }
+  if (o.version !== 1) {
+    // A reader refuses a version that it does not know.
+    if (reason === "goal" || reason === "error" || reason === "prove-finished") {
+      throw new UnsupportedVersion(`cargo-rattle prints JSON version ${String(o.version)}, which this extension does not read`);
+    }
+    return undefined;
+  }
+  if (reason === "goal") {
+    const status = GOAL_STATUS.find((s) => s === o.status) ?? "refused";
+    const at = o.declaration_at as { line?: unknown; column?: unknown } | undefined;
+    return {
+      kind: "goal",
+      status,
+      crate: str(o.crate),
+      declaration: str(o.declaration) ?? "?",
+      declarationAt: at && num(at.line) !== undefined ? { line: num(at.line)!, column: num(at.column) ?? 1 } : undefined,
+      name: str(o.name) ?? "?",
+      message: str(o.message) ?? "",
+      file: str(o.file),
+      line: num(o.line),
+      column: num(o.column),
+      facts: Array.isArray(o.facts)
+        ? (o.facts as Record<string, unknown>[]).map((f) => ({
+            name: str(f.name) ?? "",
+            text: str(f.text) ?? "",
+            given: f.given === true,
+          }))
+        : [],
+      notes: Array.isArray(o.notes) ? (o.notes as unknown[]).filter((n): n is string => typeof n === "string") : [],
+      paste: Array.isArray(o.paste)
+        ? (o.paste as Record<string, unknown>[]).map((p) => ({
+            purpose: str(p.purpose) ?? "other",
+            file: str(p.file) ?? "proofs/",
+            text: str(p.text) ?? "",
+          }))
+        : [],
+    };
+  }
+  if (reason === "error") {
+    return {
+      kind: "error",
+      severity: o.severity === "warning" ? "warning" : "error",
+      code: str(o.code) ?? null,
+      message: str(o.message) ?? "",
+      file: str(o.file),
+      line: num(o.line),
+      column: num(o.column),
+      rendered: str(o.rendered) ?? "",
+    };
+  }
+  if (reason === "prove-finished") {
+    const verdict = (["proved", "refused", "timed_out", "failed"] as const).find((v) => v === o.verdict) ?? "failed";
+    return {
+      kind: "finished",
+      verdict,
+      exitStatus: num(o.exit_status) ?? 1,
+      goals: num(o.goals) ?? 0,
+      errors: num(o.errors) ?? 0,
+      message: str(o.message) ?? null,
+    };
+  }
+  return undefined;
+}
+
+export interface Value {
+  name: string;
+  value: string;
+}
+
+/**
+ * The values that the compiler says break a goal: "... at `known.args.x` = `0`, `known.y` = `3`".
+ * The compiler wraps its lines, so the notes are joined first. `known.` is dropped from the names.
+ */
+export function counterexample(notes: string[]): Value[] {
+  const joined = notes.join(" ").replace(/\s+/g, " ");
+  const at = joined.lastIndexOf(" at `");
+  if (at < 0) {
+    return [];
+  }
+  const tail = joined.slice(at + 4);
+  const out: Value[] = [];
+  const pair = /`([^`]+)`\s*=\s*`([^`]*)`/y;
+  let pos = 0;
+  for (;;) {
+    pair.lastIndex = pos;
+    const m = pair.exec(tail);
+    if (!m) {
+      break;
+    }
+    out.push({ name: m[1].replace(/^known\./, ""), value: m[2] });
+    pos = pair.lastIndex;
+    const sep = /\s*,\s*/y;
+    sep.lastIndex = pos;
+    const s = sep.exec(tail);
+    if (!s) {
+      break;
+    }
+    pos = sep.lastIndex;
+  }
+  return out;
+}
+
+export function formatCounterexample(values: Value[]): string {
+  return values.map((v) => `${v.name} = ${v.value}`).join(", ");
+}
+
+/** The first line of a note that says what the tactic did, without the wrapped rest. */
+export function tacticReason(notes: string[]): string | undefined {
+  const first = notes.find((n) => n.length > 0);
+  return first === undefined ? undefined : first.replace(/\s+/g, " ");
+}
+
+// ---------------------------------------------------------------------------------------------
+// The text for a person
+// ---------------------------------------------------------------------------------------------
+
+const BLOCK_START = /^(error|warning)(?:\[([^\]]+)\])?: (.*)$/;
+const PLACE = /^\s*-->\s+(.+?):(\d+):(\d+)\s*$/;
+const GOALS_HEAD = /^`([^`]+)` has goals that /;
+const GOAL_LINE = /^\s*goal (\S+?)(?:, line (\d+))? : (.*)$/;
+const NOTE_LINE = /^\s*-- (.*)$/;
+const GIVEN_LINE = /^\s*given (\S+) : (.*)$/;
+const FACT_LINE = /^\s{3,}([A-Za-z_][\w'-]*) : (.*)$/;
+const PASTE_INTRO = /(?:put this line in|answer each goal in|answer .* in|put .* in) .*proofs\/.*:\s*$/;
+const PASTE_NAME = /^pub (\S+) /m;
+
+export interface HumanReport {
+  goals: Goal[];
+  problems: Problem[];
+  /** "found 1 error" and the like, which no block holds */
+  rest: string[];
+}
+
+function cutBlocks(text: string): { blocks: string[][]; rest: string[] } {
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const blocks: string[][] = [];
+  const rest: string[] = [];
+  let cur: string[] | undefined;
+  for (const ln of lines) {
+    if (BLOCK_START.test(ln)) {
+      cur = [ln];
+      blocks.push(cur);
+    } else if (cur !== undefined && (ln.trim() === "" || /^\s/.test(ln) || /^\d+\s*\|/.test(ln))) {
+      cur.push(ln);
+    } else {
+      cur = undefined;
+      if (ln.trim() !== "") {
+        rest.push(ln);
+      }
+    }
+  }
+  for (const b of blocks) {
+    while (b.length > 1 && b[b.length - 1].trim() === "") {
+      b.pop();
+    }
+  }
+  return { blocks, rest };
+}
+
+/**
+ * Reads the text that `check` and `prove` print. `firstColumn(file, line)` gives the column of the first
+ * character that is not blank on a goal's line, as the JSON reader's `column` does; without it, 1.
+ */
+export function parseHuman(text: string, firstColumn?: (file: string, line: number) => number | undefined): HumanReport {
+  const { blocks, rest } = cutBlocks(text);
+  const goals: Goal[] = [];
+  const problems: Problem[] = [];
+  for (const lines of blocks) {
+    const head = BLOCK_START.exec(lines[0])!;
+    const severity = head[1] as "error" | "warning";
+    const code = head[2] ?? null;
+    const message = head[3];
+    let file: string | undefined;
+    let line: number | undefined;
+    let column: number | undefined;
+    let at = 1;
+    const place = lines[1] === undefined ? null : PLACE.exec(lines[1]);
+    if (place) {
+      file = place[1];
+      line = Number(place[2]);
+      column = Number(place[3]);
+      at = 2;
+      // the gutter that follows: "  |", "4 | fn f()", "  | ^"
+      while (at < lines.length && /^\s*(?:\d+\s)?\|/.test(lines[at])) {
+        at++;
+      }
+    }
+    const body = lines.slice(at);
+    const goalHead = GOALS_HEAD.exec(message);
+    const found = goalHead ? parseGoals(body, goalHead[1]) : [];
+    if (found.length > 0) {
+      for (const g of found) {
+        g.file = file;
+        g.status = /doesn't answer/.test(message) ? "open" : "refused";
+        g.declarationAt = line !== undefined ? { line, column: column ?? 1 } : undefined;
+        if (g.line === undefined) {
+          g.line = line;
+          g.column = column;
+        } else if (file !== undefined) {
+          g.column = firstColumn?.(file, g.line) ?? 1;
+        }
+        goals.push(g);
+      }
+    } else {
+      problems.push({ kind: "error", severity, code, message, file, line, column, rendered: lines.join("\n") + "\n" });
+    }
+  }
+  return { goals, problems, rest };
+}
+
+function dedent(lines: string[]): string {
+  const indents = lines.filter((l) => l.trim() !== "").map((l) => /^ */.exec(l)![0].length);
+  const cut = indents.length ? Math.min(...indents) : 0;
+  return lines.map((l) => l.slice(cut)).join("\n") + "\n";
+}
+
+function parseGoals(body: string[], declaration: string): Goal[] {
+  const facts = new Map<string, Fact>();
+  const goals: Goal[] = [];
+  let current: Goal | undefined;
+  const early: string[] = [];
+  const pastes: { purpose: string; file: string; indent: number; lines: string[] }[] = [];
+  let pasting: (typeof pastes)[number] | undefined;
+  for (const text of body) {
+    const indent = /^ */.exec(text)![0].length;
+    if (pasting !== undefined && (text.trim() === "" || indent > pasting.indent)) {
+      pasting.lines.push(text);
+      continue;
+    }
+    pasting = undefined;
+    let m: RegExpExecArray | null;
+    if ((m = GOAL_LINE.exec(text))) {
+      current = {
+        kind: "goal",
+        status: "refused",
+        declaration,
+        name: m[1],
+        message: m[3],
+        line: m[2] === undefined ? undefined : Number(m[2]),
+        facts: [...facts.values()].map((f) => ({ ...f })),
+        notes: early.splice(0),
+        paste: [],
+      };
+      goals.push(current);
+    } else if ((m = NOTE_LINE.exec(text))) {
+      const note = m[1];
+      const gone = /^no longer known: (.*)$/.exec(note);
+      if (gone) {
+        for (const n of gone[1].split(", ")) {
+          facts.delete(n.trim());
+        }
+      } else {
+        (current ? current.notes : early).push(note);
+      }
+    } else if ((m = GIVEN_LINE.exec(text))) {
+      facts.set("given " + m[1], { name: m[1], text: m[2], given: true });
+    } else if ((m = FACT_LINE.exec(text))) {
+      facts.set(m[1], { name: m[1], text: m[2], given: false });
+    } else if (text.trim() !== "" && PASTE_INTRO.test(text)) {
+      pasting = {
+        purpose: /default tactic/.test(text) ? "default_tactic" : /Invariants\.antt/.test(text) ? "invariants" : /answer/.test(text) ? "answer" : "other",
+        file: /(\S*proofs\/\S*?)(?::|\s)/.exec(text)?.[1] ?? "proofs/",
+        indent,
+        lines: [],
+      };
+      pastes.push(pasting);
+    }
+  }
+  for (const g of goals) {
+    // The goal's status is "open" when proofs/ has no answer at all; the heading says which.
+    for (const p of pastes) {
+      const text = dedent(trimBlank(p.lines));
+      const name = PASTE_NAME.exec(text)?.[1];
+      if (p.purpose === "answer" && name !== `${declaration}-${g.name}`) {
+        continue;
+      }
+      g.paste.push({ purpose: p.purpose, file: p.file, text });
+    }
+  }
+  return goals;
+}
+
+function trimBlank(lines: string[]): string[] {
+  const out = [...lines];
+  while (out.length && out[out.length - 1].trim() === "") {
+    out.pop();
+  }
+  return out;
+}

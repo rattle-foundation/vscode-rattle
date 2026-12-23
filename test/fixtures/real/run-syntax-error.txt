@@ -1,0 +1,9 @@
+   Compiling m1 v0.1.0 (/home/u1/w/m1)
+error: expected `;`
+  --> src/main.rt:15:5
+   |
+15 |     let y = 1;
+   |     ^^^
+
+found 1 error
+error: could not compile `m1`

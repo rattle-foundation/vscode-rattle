@@ -1,0 +1,24 @@
+1:1 "-- Copyright 2026 Anthropic PBC" comment.line.double-dash.antt
+2:1 "-- SPDX-License-Identifier: Apache-2.0" comment.line.double-dash.antt
+4:1 "from" keyword.control.antt
+4:6 "Prim" entity.name.type.antt
+4:11 "Native" entity.name.type.antt
+4:18 "Nat" entity.name.type.antt
+4:22 "use" keyword.control.antt
+4:26 "ℕ" entity.name.type.antt
+5:1 "from" keyword.control.antt
+5:13 "Bool" entity.name.type.antt
+5:18 "use" keyword.control.antt
+6:1 "from" keyword.control.antt
+6:10 "Bool" entity.name.type.antt
+6:15 "use" keyword.control.antt
+8:1 "abbrev" keyword.control.antt
+8:8 "pub" keyword.control.antt
+8:12 "larger" entity.name.function.antt
+8:19 ":" keyword.operator.antt
+8:21 "ℕ" entity.name.type.antt
+8:23 "→" keyword.operator.antt
+8:25 "ℕ" entity.name.type.antt
+8:27 "→" keyword.operator.antt
+8:29 "ℕ" entity.name.type.antt
+9:12 "=" keyword.operator.antt

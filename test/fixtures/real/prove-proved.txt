@@ -1,0 +1,6 @@
+    Checking the proof kit of /home/u1/dl/rattle-x86_64-linux
+     Proving hello v0.1.0 (.)
+     Proving the program `hello` as a whole
+      Proved `hello` (5 steps, 7.3s)
+        Made the proved program target/prove/bin/hello
+note: this rests on this compiler's own checker, which is not itself verified, and on the logic and the standard library's proofs, which are taken from the proof kit, which was checked when it was made. It says that the code meets its contracts (specs/), and nothing about whether they say enough: read them.

@@ -1,0 +1,51 @@
+{
+  "proofs/Lib.antt, default tactic": {
+    "prefix": ["proofs-lib", "default_tactic"],
+    "description": "The whole proofs/Lib.antt that `cargo rattle new` writes: the default tactic tries every goal",
+    "body": [
+      "-- Turns on the default tactic, which tries to prove every goal that your contracts leave open.",
+      "pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic"
+    ]
+  },
+  "proofs/Lib.antt, answer for one goal": {
+    "prefix": ["proofs-answer", "answer"],
+    "description": "An answer for one goal in proofs/, in the shape that the compiler prints",
+    "body": [
+      "from RattleGenerated.Prelude use ThisTarget",
+      "mod proofs ⦃this_target : ThisTarget⦄ where",
+      "from Rattle.${1:crate}.crate.needs use ${2:function}-${3:goal}-goal",
+      "pub ${2:function}-${3:goal} {𝓁} : ${2:function}-${3:goal}-goal {𝓁}",
+      "${2:function}-${3:goal} known = ${0:grind_qf}"
+    ]
+  },
+  "Answer for a whole function": {
+    "prefix": "proofs-function",
+    "description": "A function's proof is a record with a field for each goal",
+    "body": [
+      "pub ${1:name} {𝓁} : needs.${1:name}-needs {𝓁}",
+      "${1:name} = record { ${2:returns} = λ known. ${0:grind_qf} }"
+    ]
+  },
+  "Imports": {
+    "prefix": "from",
+    "description": "Import names from a module",
+    "body": ["from ${1:RattleGenerated.Prelude} use ${2:ℕ, length}"]
+  },
+  "abbrev": {
+    "prefix": "abbrev",
+    "description": "A definition that proofs can compute with",
+    "body": [
+      "abbrev pub ${1:name} : ${2:ℕ → ℕ}",
+      "${1:name} ${3:x} = ${0:x}"
+    ]
+  },
+  "data": {
+    "prefix": "data",
+    "description": "An inductive type",
+    "body": [
+      "data ${1:Shape} : Type where",
+      "  ${2:circle} : ${1:Shape}",
+      "  ${0:square} : ${1:Shape}"
+    ]
+  }
+}

@@ -1,0 +1,236 @@
+1:1 "// Copyright 2026 Anthropic PBC" comment.line.double-slash.rattle
+2:1 "// SPDX-License-Identifier: Apache-2.0" comment.line.double-slash.rattle
+4:1 "//! What clauses call the members of an `impl Trait`." comment.line.documentation.rattle
+6:1 "pub" storage.modifier.rattle
+6:5 "trait" storage.type.rattle
+6:11 "Score" entity.name.type.rattle
+7:5 "ghost" keyword.other.ghost.rattle
+7:11 "value" variable.other.member.ghost.rattle
+7:16 ":" keyword.operator.rattle
+7:18 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+7:20 "Self" meta.embedded.block.antt entity.name.type.antt
+7:25 "→" meta.embedded.block.antt keyword.operator.antt
+7:27 "ℕ" meta.embedded.block.antt entity.name.type.antt
+7:29 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+7:30 ";" punctuation.separator.rattle
+9:5 "fn" storage.type.function.rattle
+9:8 "score" entity.name.function.rattle
+9:14 "&" keyword.operator.rattle
+9:15 "self" variable.language.rattle
+9:21 "->" keyword.operator.rattle
+9:24 "u8" support.type.primitive.rattle
+10:9 "ensures" keyword.other.clause.rattle
+10:17 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+10:18 " result " meta.embedded.block.antt
+10:26 "≡" meta.embedded.block.antt keyword.operator.antt
+10:27 " value self.now " meta.embedded.block.antt
+10:43 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+10:44 ";" punctuation.separator.rattle
+13:1 "#[" meta.attribute.rattle punctuation.definition.attribute.rattle
+13:3 "derive" meta.attribute.rattle entity.name.function.attribute.rattle
+13:9 "(" meta.attribute.rattle
+13:10 "Clone" meta.attribute.rattle variable.other.attribute.rattle
+13:15 ", " meta.attribute.rattle
+13:17 "Copy" meta.attribute.rattle variable.other.attribute.rattle
+13:21 ")" meta.attribute.rattle
+13:22 "]" meta.attribute.rattle punctuation.definition.attribute.rattle
+14:1 "struct" storage.type.rattle
+14:8 "Card" entity.name.type.rattle
+15:11 "u8" support.type.primitive.rattle
+15:13 "," punctuation.separator.rattle
+18:1 "impl" storage.modifier.rattle
+18:6 "Score" entity.name.type.rattle
+18:12 "for" keyword.control.rattle
+18:16 "Card" entity.name.type.rattle
+19:5 "ghost" keyword.other.ghost.rattle
+19:11 "value" variable.other.member.ghost.rattle
+19:17 "=" keyword.operator.rattle
+19:19 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+19:21 "λ" meta.embedded.block.antt keyword.control.antt
+19:22 " it. it.rank " meta.embedded.block.antt
+19:35 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+19:36 ";" punctuation.separator.rattle
+21:5 "fn" storage.type.function.rattle
+21:8 "score" entity.name.function.rattle
+21:14 "&" keyword.operator.rattle
+21:15 "self" variable.language.rattle
+21:21 "->" keyword.operator.rattle
+21:24 "u8" support.type.primitive.rattle
+22:9 "self" variable.language.rattle
+22:13 "." punctuation.accessor.rattle
+26:1 "impl" storage.modifier.rattle
+26:6 "Score" entity.name.type.rattle
+26:12 "for" keyword.control.rattle
+26:17 "u64" support.type.primitive.rattle
+26:20 "," punctuation.separator.rattle
+26:22 "u8" support.type.primitive.rattle
+27:5 "ghost" keyword.other.ghost.rattle
+27:11 "value" variable.other.member.ghost.rattle
+27:17 "=" keyword.operator.rattle
+27:19 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+27:21 "λ" meta.embedded.block.antt keyword.control.antt
+27:22 " it. it.1 " meta.embedded.block.antt
+27:32 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+27:33 ";" punctuation.separator.rattle
+29:5 "fn" storage.type.function.rattle
+29:8 "score" entity.name.function.rattle
+29:14 "&" keyword.operator.rattle
+29:15 "self" variable.language.rattle
+29:21 "->" keyword.operator.rattle
+29:24 "u8" support.type.primitive.rattle
+30:9 "self" variable.language.rattle
+30:13 "." punctuation.accessor.rattle
+30:14 "1" constant.numeric.integer.rattle
+34:1 "pub" storage.modifier.rattle
+34:5 "fn" storage.type.function.rattle
+34:8 "left_score" entity.name.function.rattle
+34:25 "&" keyword.operator.rattle
+34:26 "impl" storage.modifier.rattle
+34:31 "Score" entity.name.type.rattle
+34:36 "," punctuation.separator.rattle
+34:46 "&" keyword.operator.rattle
+34:47 "impl" storage.modifier.rattle
+34:52 "Score" entity.name.type.rattle
+34:59 "->" keyword.operator.rattle
+34:62 "u8" support.type.primitive.rattle
+35:5 "ensures" keyword.other.clause.rattle
+35:13 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+35:14 " result " meta.embedded.block.antt
+35:22 "≡" meta.embedded.block.antt keyword.operator.antt
+35:23 " impl-Score-Score.value left.now " meta.embedded.block.antt
+35:56 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+37:9 "." punctuation.accessor.rattle
+37:10 "score" entity.name.function.call.rattle
+40:1 "pub" storage.modifier.rattle
+40:5 "fn" storage.type.function.rattle
+40:8 "always" entity.name.function.rattle
+40:22 "u8" support.type.primitive.rattle
+40:26 "->" keyword.operator.rattle
+40:29 "impl" storage.modifier.rattle
+40:34 "Fn" entity.name.type.rattle
+40:39 "->" keyword.operator.rattle
+40:42 "u8" support.type.primitive.rattle
+40:45 "+" keyword.operator.rattle
+40:47 "Drop" entity.name.type.rattle
+41:5 "move" storage.modifier.rattle
+41:10 "||" keyword.operator.rattle
+44:1 "/// This is all that a caller's proof needs of the result." comment.line.documentation.rattle
+45:1 "pub" storage.modifier.rattle
+45:5 "fn" storage.type.function.rattle
+45:8 "worth" entity.name.function.rattle
+45:20 "u8" support.type.primitive.rattle
+45:24 "->" keyword.operator.rattle
+45:27 "impl" storage.modifier.rattle
+45:32 "Score" entity.name.type.rattle
+45:38 "+" keyword.operator.rattle
+45:40 "Drop" entity.name.type.rattle
+46:5 "ensures" keyword.other.clause.rattle
+46:13 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+46:14 " result-Score.value result " meta.embedded.block.antt
+46:41 "≡" meta.embedded.block.antt keyword.operator.antt
+46:42 " rank " meta.embedded.block.antt
+46:48 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+48:5 "Card" entity.name.type.rattle
+51:1 "/// None of its methods mentions `Self`." comment.line.documentation.rattle
+52:1 "pub" storage.modifier.rattle
+52:5 "trait" storage.type.rattle
+52:11 "Suit" entity.name.type.rattle
+53:5 "type" storage.type.rattle
+53:10 "Rank" entity.name.type.rattle
+53:14 ";" punctuation.separator.rattle
+55:5 "ghost" keyword.other.ghost.rattle
+55:11 "size" variable.other.member.ghost.rattle
+55:15 ":" keyword.operator.rattle
+55:17 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+55:19 "ℕ" meta.embedded.block.antt entity.name.type.antt
+55:21 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+55:22 ";" punctuation.separator.rattle
+57:5 "fn" storage.type.function.rattle
+57:8 "count" entity.name.function.rattle
+57:16 "->" keyword.operator.rattle
+57:19 "u8" support.type.primitive.rattle
+58:9 "ensures" keyword.other.clause.rattle
+58:17 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+58:18 " result " meta.embedded.block.antt
+58:26 "≡" meta.embedded.block.antt keyword.operator.antt
+58:27 " size " meta.embedded.block.antt
+58:33 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+58:34 ";" punctuation.separator.rattle
+60:5 "fn" storage.type.function.rattle
+60:8 "has" entity.name.function.rattle
+60:18 "Self" variable.language.rattle
+60:22 "::" keyword.operator.rattle
+60:24 "Rank" entity.name.type.rattle
+60:30 "->" keyword.operator.rattle
+60:33 "bool" support.type.primitive.rattle
+60:37 ";" punctuation.separator.rattle
+63:1 "impl" storage.modifier.rattle
+63:6 "Suit" entity.name.type.rattle
+63:11 "for" keyword.control.rattle
+63:15 "Card" entity.name.type.rattle
+64:5 "type" storage.type.rattle
+64:10 "Rank" entity.name.type.rattle
+64:15 "=" keyword.operator.rattle
+64:17 "u8" support.type.primitive.rattle
+64:19 ";" punctuation.separator.rattle
+66:5 "ghost" keyword.other.ghost.rattle
+66:11 "size" variable.other.member.ghost.rattle
+66:16 "=" keyword.operator.rattle
+66:18 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+66:20 "13" meta.embedded.block.antt constant.numeric.antt
+66:23 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+66:24 ";" punctuation.separator.rattle
+68:5 "fn" storage.type.function.rattle
+68:8 "count" entity.name.function.rattle
+68:16 "->" keyword.operator.rattle
+68:19 "u8" support.type.primitive.rattle
+69:9 "13" constant.numeric.integer.rattle
+72:5 "fn" storage.type.function.rattle
+72:8 "has" entity.name.function.rattle
+72:18 "u8" support.type.primitive.rattle
+72:22 "->" keyword.operator.rattle
+72:25 "bool" support.type.primitive.rattle
+73:14 "<" keyword.operator.rattle
+73:16 "13" constant.numeric.integer.rattle
+77:1 "pub" storage.modifier.rattle
+77:5 "fn" storage.type.function.rattle
+77:8 "any_suit" entity.name.function.rattle
+77:19 "->" keyword.operator.rattle
+77:22 "impl" storage.modifier.rattle
+77:27 "Suit" entity.name.type.rattle
+77:31 "<" keyword.operator.rattle
+77:32 "Rank" entity.name.type.rattle
+77:37 "=" keyword.operator.rattle
+77:39 "u8" support.type.primitive.rattle
+77:41 ">" keyword.operator.rattle
+77:43 "+" keyword.operator.rattle
+77:45 "Drop" entity.name.type.rattle
+78:5 "ensures" keyword.other.clause.rattle
+78:13 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+78:14 " result-Suit.size " meta.embedded.block.antt
+78:32 "≡" meta.embedded.block.antt keyword.operator.antt
+78:34 "13" meta.embedded.block.antt constant.numeric.antt
+78:37 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+80:5 "Card" entity.name.type.rattle
+80:18 "0" constant.numeric.integer.rattle
+83:1 "pub" storage.modifier.rattle
+83:5 "fn" storage.type.function.rattle
+83:8 "count_in" entity.name.function.rattle
+83:16 "<" keyword.operator.rattle
+83:17 "T" entity.name.type.rattle
+83:20 "Suit" entity.name.type.rattle
+83:24 ">" keyword.operator.rattle
+83:33 "&" keyword.operator.rattle
+83:34 "T" entity.name.type.rattle
+83:37 "->" keyword.operator.rattle
+83:40 "u8" support.type.primitive.rattle
+84:5 "ensures" keyword.other.clause.rattle
+84:13 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+84:14 " result " meta.embedded.block.antt
+84:22 "≡" meta.embedded.block.antt keyword.operator.antt
+84:24 "T-Suit" meta.embedded.block.antt entity.name.type.antt
+84:30 ".size " meta.embedded.block.antt
+84:36 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+86:5 "T" entity.name.type.rattle
+86:6 "::" keyword.operator.rattle
+86:8 "count" entity.name.function.call.rattle

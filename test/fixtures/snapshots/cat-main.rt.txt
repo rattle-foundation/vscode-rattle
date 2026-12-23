@@ -1,0 +1,206 @@
+1:1 "// Copyright 2026 Anthropic PBC" comment.line.double-slash.rattle
+2:1 "// SPDX-License-Identifier: Apache-2.0" comment.line.double-slash.rattle
+4:1 "//! Copies its input to its output. The input may never end." comment.line.documentation.rattle
+6:1 "#![" meta.attribute.rattle punctuation.definition.attribute.rattle
+6:4 "never_panics" meta.attribute.rattle entity.name.function.attribute.rattle
+6:16 "]" meta.attribute.rattle punctuation.definition.attribute.rattle
+8:1 "use" storage.modifier.rattle
+8:8 "::" keyword.operator.rattle
+8:12 "::" keyword.operator.rattle
+8:15 "self" variable.language.rattle
+8:19 "," punctuation.separator.rattle
+8:21 "Errno" entity.name.type.rattle
+8:27 ";" punctuation.separator.rattle
+10:1 "const" storage.type.rattle
+10:7 "INPUT" variable.other.constant.rattle
+10:14 "u32" support.type.primitive.rattle
+10:18 "=" keyword.operator.rattle
+10:20 "0" constant.numeric.integer.rattle
+10:21 ";" punctuation.separator.rattle
+11:1 "const" storage.type.rattle
+11:7 "OUTPUT" variable.other.constant.rattle
+11:15 "u32" support.type.primitive.rattle
+11:19 "=" keyword.operator.rattle
+11:21 "1" constant.numeric.integer.rattle
+11:22 ";" punctuation.separator.rattle
+13:1 "/// A write may take only some of the bytes." comment.line.documentation.rattle
+14:1 "fn" storage.type.function.rattle
+14:4 "write_all" entity.name.function.rattle
+14:14 "mut" storage.modifier.rattle
+14:25 "&" keyword.operator.rattle
+14:27 "u8" support.type.primitive.rattle
+14:32 "->" keyword.operator.rattle
+14:35 "Result" entity.name.type.rattle
+14:41 "<" keyword.operator.rattle
+14:44 "," punctuation.separator.rattle
+14:46 "Errno" entity.name.type.rattle
+14:51 ">" keyword.operator.rattle
+15:5 "requires" keyword.other.clause.rattle
+15:14 "io" storage.modifier.clause.rattle
+15:17 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+15:18 " specs." meta.embedded.block.antt
+15:25 "Behind" meta.embedded.block.antt entity.name.type.antt
+15:31 " io.old bytes.now " meta.embedded.block.antt
+15:49 "×" meta.embedded.block.antt keyword.operator.antt
+15:50 " (length bytes.now " meta.embedded.block.antt
+15:69 "≤" meta.embedded.block.antt keyword.operator.antt
+15:71 "4096" meta.embedded.block.antt constant.numeric.antt
+15:75 ") " meta.embedded.block.antt
+15:77 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+16:5 "always" keyword.other.clause.rattle
+16:12 "io" storage.modifier.clause.rattle
+16:15 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+16:16 " specs." meta.embedded.block.antt
+16:23 "Own" meta.embedded.block.antt entity.name.type.antt
+16:26 " specs." meta.embedded.block.antt
+16:33 "Copying" meta.embedded.block.antt entity.name.type.antt
+16:40 " io.log " meta.embedded.block.antt
+16:48 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+17:5 "ensures" keyword.other.clause.rattle
+17:13 "io" storage.modifier.clause.rattle
+17:16 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+17:18 "elim" meta.embedded.block.antt keyword.control.antt
+17:22 " result [ " meta.embedded.block.antt
+17:32 "Ok" meta.embedded.block.antt entity.name.type.antt
+17:35 "_" meta.embedded.block.antt keyword.operator.antt
+17:37 "↦" meta.embedded.block.antt keyword.operator.antt
+17:38 " specs." meta.embedded.block.antt
+17:45 "Behind" meta.embedded.block.antt entity.name.type.antt
+17:51 " io.new " meta.embedded.block.antt
+17:59 "[]" meta.embedded.block.antt keyword.operator.antt
+17:62 "|" meta.embedded.block.antt keyword.operator.antt
+17:64 "Err" meta.embedded.block.antt entity.name.type.antt
+17:68 "_" meta.embedded.block.antt keyword.operator.antt
+17:70 "↦" meta.embedded.block.antt keyword.operator.antt
+17:71 " specs." meta.embedded.block.antt
+17:78 "HasFailed" meta.embedded.block.antt entity.name.type.antt
+17:87 " io.new ] " meta.embedded.block.antt
+17:97 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+19:5 "while" keyword.control.rattle
+19:16 "." punctuation.accessor.rattle
+19:17 "len" entity.name.function.call.rattle
+19:23 ">" keyword.operator.rattle
+19:25 "0" constant.numeric.integer.rattle
+20:9 "let" storage.modifier.rattle
+20:21 "=" keyword.operator.rattle
+20:25 "::" keyword.operator.rattle
+20:27 "write" entity.name.function.call.rattle
+20:33 "OUTPUT" entity.name.type.rattle
+20:39 "," punctuation.separator.rattle
+20:47 "?" keyword.operator.rattle
+20:48 ";" punctuation.separator.rattle
+21:15 "=" keyword.operator.rattle
+21:22 "." punctuation.accessor.rattle
+21:23 "split_at" entity.name.function.call.rattle
+21:40 "." punctuation.accessor.rattle
+21:41 "1" constant.numeric.integer.rattle
+21:42 ";" punctuation.separator.rattle
+23:5 "Ok" entity.name.type.rattle
+26:1 "fn" storage.type.function.rattle
+26:4 "copy" entity.name.function.rattle
+26:11 "->" keyword.operator.rattle
+26:14 "Result" entity.name.type.rattle
+26:20 "<" keyword.operator.rattle
+26:23 "," punctuation.separator.rattle
+26:25 "Errno" entity.name.type.rattle
+26:30 ">" keyword.operator.rattle
+27:5 "requires" keyword.other.clause.rattle
+27:14 "io" storage.modifier.clause.rattle
+27:17 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+27:18 " specs." meta.embedded.block.antt
+27:25 "Behind" meta.embedded.block.antt entity.name.type.antt
+27:31 " io.old " meta.embedded.block.antt
+27:39 "[]" meta.embedded.block.antt keyword.operator.antt
+27:42 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+28:5 "always" keyword.other.clause.rattle
+28:12 "io" storage.modifier.clause.rattle
+28:15 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+28:16 " specs." meta.embedded.block.antt
+28:23 "Own" meta.embedded.block.antt entity.name.type.antt
+28:26 " specs." meta.embedded.block.antt
+28:33 "Copying" meta.embedded.block.antt entity.name.type.antt
+28:40 " io.log " meta.embedded.block.antt
+28:48 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+29:5 "ensures" keyword.other.clause.rattle
+29:13 "io" storage.modifier.clause.rattle
+29:16 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+29:18 "elim" meta.embedded.block.antt keyword.control.antt
+29:22 " result [ " meta.embedded.block.antt
+29:32 "Ok" meta.embedded.block.antt entity.name.type.antt
+29:35 "_" meta.embedded.block.antt keyword.operator.antt
+29:37 "↦" meta.embedded.block.antt keyword.operator.antt
+29:38 " specs." meta.embedded.block.antt
+29:45 "IsDone" meta.embedded.block.antt entity.name.type.antt
+29:51 " io.new " meta.embedded.block.antt
+29:59 "|" meta.embedded.block.antt keyword.operator.antt
+29:61 "Err" meta.embedded.block.antt entity.name.type.antt
+29:65 "_" meta.embedded.block.antt keyword.operator.antt
+29:67 "↦" meta.embedded.block.antt keyword.operator.antt
+29:68 " specs." meta.embedded.block.antt
+29:75 "HasFailed" meta.embedded.block.antt entity.name.type.antt
+29:84 " io.new ] " meta.embedded.block.antt
+29:94 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+31:5 "let" storage.modifier.rattle
+31:9 "mut" storage.modifier.rattle
+31:20 "=" keyword.operator.rattle
+31:23 "0" constant.numeric.integer.rattle
+31:24 ";" punctuation.separator.rattle
+31:26 "4096" constant.numeric.integer.rattle
+31:31 ";" punctuation.separator.rattle
+32:5 "loop" keyword.control.rattle
+33:9 "let" storage.modifier.rattle
+33:19 "=" keyword.operator.rattle
+33:23 "::" keyword.operator.rattle
+33:25 "read" entity.name.function.call.rattle
+33:30 "INPUT" entity.name.type.rattle
+33:35 "," punctuation.separator.rattle
+33:37 "&" keyword.operator.rattle
+33:38 "mut" storage.modifier.rattle
+33:49 "?" keyword.operator.rattle
+33:50 ";" punctuation.separator.rattle
+34:9 "if" keyword.control.rattle
+34:18 "==" keyword.operator.rattle
+34:21 "0" constant.numeric.integer.rattle
+35:13 "return" keyword.control.rattle
+35:20 "Ok" entity.name.type.rattle
+35:26 ";" punctuation.separator.rattle
+37:9 "write_all" entity.name.function.call.rattle
+37:25 "." punctuation.accessor.rattle
+37:26 "split_at" entity.name.function.call.rattle
+37:41 "." punctuation.accessor.rattle
+37:42 "0" constant.numeric.integer.rattle
+37:44 "?" keyword.operator.rattle
+37:45 ";" punctuation.separator.rattle
+41:1 "#[" meta.attribute.rattle punctuation.definition.attribute.rattle
+41:3 "never_panics" meta.attribute.rattle entity.name.function.attribute.rattle
+41:15 "]" meta.attribute.rattle punctuation.definition.attribute.rattle
+42:1 "fn" storage.type.function.rattle
+42:4 "main" entity.name.function.rattle
+42:11 "->" keyword.operator.rattle
+42:14 "u8" support.type.primitive.rattle
+43:5 "always" keyword.other.clause.rattle
+43:12 "io" storage.modifier.clause.rattle
+43:15 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+43:16 " specs." meta.embedded.block.antt
+43:23 "Own" meta.embedded.block.antt entity.name.type.antt
+43:26 " specs." meta.embedded.block.antt
+43:33 "Copying" meta.embedded.block.antt entity.name.type.antt
+43:40 " io.log " meta.embedded.block.antt
+43:48 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+44:5 "ensures" keyword.other.clause.rattle
+44:13 "io" storage.modifier.clause.rattle
+44:16 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+44:17 " specs." meta.embedded.block.antt
+44:24 "Exits" meta.embedded.block.antt entity.name.type.antt
+44:29 " result (specs.all_calls io.log) " meta.embedded.block.antt
+44:62 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+46:5 "match" keyword.control.rattle
+46:11 "copy" entity.name.function.call.rattle
+47:9 "Ok" entity.name.type.rattle
+47:16 "=>" keyword.operator.rattle
+47:19 "0" constant.numeric.integer.rattle
+47:20 "," punctuation.separator.rattle
+48:9 "Err" entity.name.type.rattle
+48:16 "=>" keyword.operator.rattle
+48:19 "1" constant.numeric.integer.rattle
+48:20 "," punctuation.separator.rattle

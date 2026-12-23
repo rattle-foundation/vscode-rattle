@@ -1,0 +1,17 @@
+// Written for this extension: the forms that the repository's files do not all have.
+/* a block comment /* with a nested one */ still a comment */
+#![total]
+pub fn raw<'a>(s: &'a str) -> &'a str {
+    let r = r#"a "quoted" word"#;
+    let c = '\n';
+    let n = 0xFF_u8 + 1_000;
+    s
+}
+pub fn two_braces() -> u8
+    requires { forall (λ x. x ≡ record { a = 1 }.a) }
+    ensures io { length io.new ≡ 1 }
+{
+    prove! { specs.larger 1 2 ≡ 2 };
+    1
+}
+ghost gives: { Self → Other → Type 0 } = { λ _ _ _. ⊤ };

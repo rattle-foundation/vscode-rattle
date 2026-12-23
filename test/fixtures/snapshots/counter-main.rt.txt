@@ -1,0 +1,374 @@
+1:1 "// Copyright 2026 Anthropic PBC" comment.line.double-slash.rattle
+2:1 "// SPDX-License-Identifier: Apache-2.0" comment.line.double-slash.rattle
+4:1 "//! Two threads count, both under a lock and with an atomic. No count is lost, and no thread waits forever." comment.line.documentation.rattle
+6:1 "mod" storage.type.module.rattle
+6:5 "counters" entity.name.namespace.rattle
+6:13 ";" punctuation.separator.rattle
+8:1 "use" storage.modifier.rattle
+8:8 "::" keyword.operator.rattle
+8:14 "::" keyword.operator.rattle
+8:17 "Leveled" entity.name.type.rattle
+8:24 "," punctuation.separator.rattle
+8:26 "Mutex" entity.name.type.rattle
+8:32 ";" punctuation.separator.rattle
+9:1 "use" storage.modifier.rattle
+9:8 "::" keyword.operator.rattle
+9:16 ";" punctuation.separator.rattle
+10:1 "use" storage.modifier.rattle
+10:13 "::" keyword.operator.rattle
+10:16 "AtomicCounter" entity.name.type.rattle
+10:29 "," punctuation.separator.rattle
+10:31 "Part" entity.name.type.rattle
+10:35 "," punctuation.separator.rattle
+10:37 "Share" entity.name.type.rattle
+10:42 "," punctuation.separator.rattle
+10:44 "Tally" entity.name.type.rattle
+10:50 ";" punctuation.separator.rattle
+12:1 "fn" storage.type.function.rattle
+12:4 "count" entity.name.function.rattle
+12:9 "<" keyword.operator.rattle
+12:10 "Brand" entity.name.type.rattle
+12:15 ">" keyword.operator.rattle
+13:13 "&" keyword.operator.rattle
+13:14 "Mutex" entity.name.type.rattle
+13:19 "<" keyword.operator.rattle
+13:20 "Tally" entity.name.type.rattle
+13:25 "<" keyword.operator.rattle
+13:26 "Brand" entity.name.type.rattle
+13:31 ">" keyword.operator.rattle
+13:32 "," punctuation.separator.rattle
+13:34 "Leveled" entity.name.type.rattle
+13:41 ">" keyword.operator.rattle
+13:42 "," punctuation.separator.rattle
+14:13 "&" keyword.operator.rattle
+14:14 "AtomicCounter" entity.name.type.rattle
+14:27 "," punctuation.separator.rattle
+15:14 "Part" entity.name.type.rattle
+15:18 "<" keyword.operator.rattle
+15:19 "Brand" entity.name.type.rattle
+15:24 ">" keyword.operator.rattle
+15:25 "," punctuation.separator.rattle
+15:27 "Share" entity.name.type.rattle
+15:33 "," punctuation.separator.rattle
+16:3 "->" keyword.operator.rattle
+16:7 "Part" entity.name.type.rattle
+16:11 "<" keyword.operator.rattle
+16:12 "Brand" entity.name.type.rattle
+16:17 ">" keyword.operator.rattle
+16:18 "," punctuation.separator.rattle
+16:20 "Share" entity.name.type.rattle
+17:5 "requires" keyword.other.clause.rattle
+17:14 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+17:15 " specs." meta.embedded.block.antt
+17:22 "AreUnused" meta.embedded.block.antt entity.name.type.antt
+17:31 " atomic.now shares " meta.embedded.block.antt
+17:50 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+18:5 "ensures" keyword.other.clause.rattle
+18:13 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+18:14 " result " meta.embedded.block.antt
+18:22 "≡" meta.embedded.block.antt keyword.operator.antt
+18:23 " specs.counted " meta.embedded.block.antt
+18:38 "50" meta.embedded.block.antt constant.numeric.antt
+18:40 " shares " meta.embedded.block.antt
+18:48 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+19:5 "total_if" keyword.other.clause.rattle
+19:14 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+19:15 " specs." meta.embedded.block.antt
+19:22 "MayLock" meta.embedded.block.antt entity.name.type.antt
+19:29 " locked.now this-call.lock_limit " meta.embedded.block.antt
+19:62 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+20:5 "panics_only_if" keyword.other.clause.rattle
+20:20 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+20:22 "⊥" meta.embedded.block.antt keyword.operator.antt
+20:24 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+22:5 "let" storage.modifier.rattle
+22:10 "mut" storage.modifier.rattle
+22:23 "," punctuation.separator.rattle
+22:25 "mut" storage.modifier.rattle
+22:40 "=" keyword.operator.rattle
+22:48 ";" punctuation.separator.rattle
+23:5 "let" storage.modifier.rattle
+23:9 "mut" storage.modifier.rattle
+23:18 "=" keyword.operator.rattle
+23:20 "0" constant.numeric.integer.rattle
+23:21 ";" punctuation.separator.rattle
+24:5 "while" keyword.control.rattle
+24:16 "<" keyword.operator.rattle
+24:18 "50" constant.numeric.integer.rattle
+25:9 "let" storage.modifier.rattle
+25:13 "mut" storage.modifier.rattle
+25:23 "=" keyword.operator.rattle
+25:31 "." punctuation.accessor.rattle
+25:32 "lock" entity.name.function.call.rattle
+25:38 ";" punctuation.separator.rattle
+26:19 "=" keyword.operator.rattle
+26:26 "." punctuation.accessor.rattle
+26:27 "add_one" entity.name.function.call.rattle
+26:45 ";" punctuation.separator.rattle
+27:14 "." punctuation.accessor.rattle
+27:15 "unlock" entity.name.function.call.rattle
+27:23 ";" punctuation.separator.rattle
+29:19 "=" keyword.operator.rattle
+29:27 "." punctuation.accessor.rattle
+29:28 "add_one" entity.name.function.call.rattle
+29:46 ";" punctuation.separator.rattle
+30:14 "+=" keyword.operator.rattle
+30:17 "1" constant.numeric.integer.rattle
+30:18 ";" punctuation.separator.rattle
+32:15 "," punctuation.separator.rattle
+35:1 "fn" storage.type.function.rattle
+35:4 "count_on_two_threads" entity.name.function.rattle
+35:24 "<" keyword.operator.rattle
+35:25 "Brand" entity.name.type.rattle
+35:30 ">" keyword.operator.rattle
+35:39 "Tally" entity.name.type.rattle
+35:44 "<" keyword.operator.rattle
+35:45 "Brand" entity.name.type.rattle
+35:50 ">" keyword.operator.rattle
+35:51 "," punctuation.separator.rattle
+35:59 "Part" entity.name.type.rattle
+35:63 "<" keyword.operator.rattle
+35:64 "Brand" entity.name.type.rattle
+35:69 ">" keyword.operator.rattle
+35:70 "," punctuation.separator.rattle
+35:79 "Part" entity.name.type.rattle
+35:83 "<" keyword.operator.rattle
+35:84 "Brand" entity.name.type.rattle
+35:89 ">" keyword.operator.rattle
+35:92 "->" keyword.operator.rattle
+35:95 "u32" support.type.primitive.rattle
+36:5 "requires" keyword.other.clause.rattle
+36:14 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+36:15 " specs." meta.embedded.block.antt
+36:22 "AreNewShares" meta.embedded.block.antt entity.name.type.antt
+36:34 " (" meta.embedded.block.antt
+36:36 "0" meta.embedded.block.antt constant.numeric.antt
+36:37 ", " meta.embedded.block.antt
+36:39 "1" meta.embedded.block.antt constant.numeric.antt
+36:40 ") left right " meta.embedded.block.antt
+36:53 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+37:5 "ensures" keyword.other.clause.rattle
+37:13 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+37:14 " result " meta.embedded.block.antt
+37:22 "≡" meta.embedded.block.antt keyword.operator.antt
+37:24 "200" meta.embedded.block.antt constant.numeric.antt
+37:28 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+38:5 "total_if" keyword.other.clause.rattle
+38:14 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+38:16 "2" meta.embedded.block.antt constant.numeric.antt
+38:18 "<" meta.embedded.block.antt keyword.operator.antt
+38:19 " this-call.lock_limit " meta.embedded.block.antt
+38:41 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+39:5 "panics_only_if" keyword.other.clause.rattle
+39:20 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+39:22 "⊥" meta.embedded.block.antt keyword.operator.antt
+39:24 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+41:5 "let" storage.modifier.rattle
+41:16 "=" keyword.operator.rattle
+41:18 "Mutex" entity.name.type.rattle
+41:23 "::" keyword.operator.rattle
+41:25 "with_level" entity.name.function.call.rattle
+41:42 ";" punctuation.separator.rattle
+42:5 "let" storage.modifier.rattle
+42:16 "," punctuation.separator.rattle
+42:29 "," punctuation.separator.rattle
+42:45 "=" keyword.operator.rattle
+42:47 "AtomicCounter" entity.name.type.rattle
+42:60 "::" keyword.operator.rattle
+42:62 "new" entity.name.function.call.rattle
+42:67 ";" punctuation.separator.rattle
+44:5 "let" storage.modifier.rattle
+44:15 "," punctuation.separator.rattle
+44:25 "=" keyword.operator.rattle
+44:33 "::" keyword.operator.rattle
+44:35 "join" entity.name.function.call.rattle
+45:9 "||" keyword.operator.rattle
+46:13 "requires" keyword.other.clause.rattle
+46:22 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+46:23 " specs." meta.embedded.block.antt
+46:30 "AreUnused" meta.embedded.block.antt entity.name.type.antt
+46:39 " atomic.now (left, atomic_left) " meta.embedded.block.antt
+46:71 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+47:13 "ensures" keyword.other.clause.rattle
+47:21 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+47:22 " result " meta.embedded.block.antt
+47:30 "≡" meta.embedded.block.antt keyword.operator.antt
+47:31 " specs.counted " meta.embedded.block.antt
+47:46 "50" meta.embedded.block.antt constant.numeric.antt
+47:48 " (left, atomic_left) " meta.embedded.block.antt
+47:69 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+48:13 "total_if" keyword.other.clause.rattle
+48:22 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+48:23 " specs." meta.embedded.block.antt
+48:30 "MayLock" meta.embedded.block.antt entity.name.type.antt
+48:37 " locked.now this-call.lock_limit " meta.embedded.block.antt
+48:70 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+50:13 "count" entity.name.function.call.rattle
+50:19 "&" keyword.operator.rattle
+50:26 "," punctuation.separator.rattle
+50:28 "&" keyword.operator.rattle
+50:35 "," punctuation.separator.rattle
+50:42 "," punctuation.separator.rattle
+51:10 "," punctuation.separator.rattle
+52:9 "||" keyword.operator.rattle
+53:13 "requires" keyword.other.clause.rattle
+53:22 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+53:23 " specs." meta.embedded.block.antt
+53:30 "AreUnused" meta.embedded.block.antt entity.name.type.antt
+53:39 " atomic.now (right, atomic_right) " meta.embedded.block.antt
+53:73 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+54:13 "ensures" keyword.other.clause.rattle
+54:21 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+54:22 " result " meta.embedded.block.antt
+54:30 "≡" meta.embedded.block.antt keyword.operator.antt
+54:31 " specs.counted " meta.embedded.block.antt
+54:46 "50" meta.embedded.block.antt constant.numeric.antt
+54:48 " (right, atomic_right) " meta.embedded.block.antt
+54:71 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+55:13 "total_if" keyword.other.clause.rattle
+55:22 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+55:23 " specs." meta.embedded.block.antt
+55:30 "MayLock" meta.embedded.block.antt entity.name.type.antt
+55:37 " locked.now this-call.lock_limit " meta.embedded.block.antt
+55:70 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+57:13 "count" entity.name.function.call.rattle
+57:19 "&" keyword.operator.rattle
+57:26 "," punctuation.separator.rattle
+57:28 "&" keyword.operator.rattle
+57:35 "," punctuation.separator.rattle
+57:43 "," punctuation.separator.rattle
+58:10 "," punctuation.separator.rattle
+59:6 ";" punctuation.separator.rattle
+60:11 "." punctuation.accessor.rattle
+60:12 "into_inner" entity.name.function.call.rattle
+60:24 "." punctuation.accessor.rattle
+60:25 "total" entity.name.function.call.rattle
+60:36 "." punctuation.accessor.rattle
+60:37 "0" constant.numeric.integer.rattle
+60:38 "," punctuation.separator.rattle
+60:46 "." punctuation.accessor.rattle
+60:47 "0" constant.numeric.integer.rattle
+60:50 "+" keyword.operator.rattle
+60:58 "." punctuation.accessor.rattle
+60:59 "total" entity.name.function.call.rattle
+60:70 "." punctuation.accessor.rattle
+60:71 "1" constant.numeric.integer.rattle
+60:72 "," punctuation.separator.rattle
+60:80 "." punctuation.accessor.rattle
+60:81 "1" constant.numeric.integer.rattle
+63:1 "/// Its proof is by hand, since only `spawn`'s rows say that the thread has a level." comment.line.documentation.rattle
+64:1 "fn" storage.type.function.rattle
+64:4 "on_new_thread" entity.name.function.rattle
+64:17 "<" keyword.operator.rattle
+64:18 "T" entity.name.type.rattle
+64:19 "," punctuation.separator.rattle
+64:21 "F" entity.name.type.rattle
+64:22 ">" keyword.operator.rattle
+64:30 "F" entity.name.type.rattle
+64:33 "->" keyword.operator.rattle
+64:36 "T" entity.name.type.rattle
+65:1 "where" storage.modifier.rattle
+66:5 "F" entity.name.type.rattle
+66:8 "FnOnce" entity.name.type.rattle
+66:17 "->" keyword.operator.rattle
+66:20 "T" entity.name.type.rattle
+66:22 "+" keyword.operator.rattle
+66:24 "Send" entity.name.type.rattle
+66:29 "+" keyword.operator.rattle
+66:31 "'static" storage.modifier.lifetime.rattle
+66:38 "," punctuation.separator.rattle
+67:5 "T" entity.name.type.rattle
+67:8 "Drop" entity.name.type.rattle
+67:13 "+" keyword.operator.rattle
+67:15 "Send" entity.name.type.rattle
+67:20 "+" keyword.operator.rattle
+67:22 "'static" storage.modifier.lifetime.rattle
+67:29 "," punctuation.separator.rattle
+68:5 "requires" keyword.other.clause.rattle
+68:14 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+68:16 "F-FnOnce" meta.embedded.block.antt entity.name.type.antt
+68:24 ".pre work tt " meta.embedded.block.antt
+68:37 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+69:5 "ensures" keyword.other.clause.rattle
+69:13 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+69:15 "F-FnOnce" meta.embedded.block.antt entity.name.type.antt
+69:23 ".post work tt result " meta.embedded.block.antt
+69:44 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+70:5 "total_if" keyword.other.clause.rattle
+70:14 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+71:9 "2" meta.embedded.block.antt constant.numeric.antt
+71:11 "<" meta.embedded.block.antt keyword.operator.antt
+71:12 " this-call.lock_limit" meta.embedded.block.antt
+72:9 "×" meta.embedded.block.antt keyword.operator.antt
+72:11 "F-FnOnce" meta.embedded.block.antt entity.name.type.antt
+72:19 ".call_once-total_if (specs.child_call this-call) work tt" meta.embedded.block.antt
+73:9 "×" meta.embedded.block.antt keyword.operator.antt
+73:10 " ((value " meta.embedded.block.antt
+73:19 ":" meta.embedded.block.antt keyword.operator.antt
+73:21 "T" meta.embedded.block.antt entity.name.type.antt
+73:22 ") " meta.embedded.block.antt
+73:24 "→" meta.embedded.block.antt keyword.operator.antt
+73:26 "T-Drop" meta.embedded.block.antt entity.name.type.antt
+73:32 ".drop-total_if (specs.child_call this-call) value)" meta.embedded.block.antt
+74:5 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+75:5 "panics_only_if" keyword.other.clause.rattle
+75:20 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+76:1 "        specs." meta.embedded.block.antt
+76:15 "AtSomeLimit" meta.embedded.block.antt entity.name.type.antt
+76:26 " this-call " meta.embedded.block.antt
+76:37 "λ" meta.embedded.block.antt keyword.control.antt
+76:38 " call." meta.embedded.block.antt
+77:13 "F-FnOnce" meta.embedded.block.antt entity.name.type.antt
+77:21 ".call_once-allows call work tt panic " meta.embedded.block.antt
+77:58 "⊎" meta.embedded.block.antt keyword.operator.antt
+77:59 " ((value " meta.embedded.block.antt
+77:68 ":" meta.embedded.block.antt keyword.operator.antt
+77:70 "T" meta.embedded.block.antt entity.name.type.antt
+77:71 ") " meta.embedded.block.antt
+77:73 "×" meta.embedded.block.antt keyword.operator.antt
+77:75 "T-Drop" meta.embedded.block.antt entity.name.type.antt
+77:81 ".drop-allows call value panic)" meta.embedded.block.antt
+78:5 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+80:11 "::" keyword.operator.rattle
+80:13 "spawn" entity.name.function.call.rattle
+80:24 "." punctuation.accessor.rattle
+80:25 "join" entity.name.function.call.rattle
+83:1 "#[" meta.attribute.rattle punctuation.definition.attribute.rattle
+83:3 "total" meta.attribute.rattle entity.name.function.attribute.rattle
+83:8 "]" meta.attribute.rattle punctuation.definition.attribute.rattle
+84:1 "fn" storage.type.function.rattle
+84:4 "main" entity.name.function.rattle
+84:11 "->" keyword.operator.rattle
+84:14 "u8" support.type.primitive.rattle
+85:5 "ensures" keyword.other.clause.rattle
+85:13 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+85:14 " result " meta.embedded.block.antt
+85:22 "≡" meta.embedded.block.antt keyword.operator.antt
+85:24 "200" meta.embedded.block.antt constant.numeric.antt
+85:28 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+87:5 "// This thread starts one of its own, and its box is freed by another." comment.line.double-slash.rattle
+88:5 "let" storage.modifier.rattle
+88:15 "=" keyword.operator.rattle
+88:17 "on_new_thread" entity.name.function.call.rattle
+88:31 "||" keyword.operator.rattle
+89:9 "ensures" keyword.other.clause.rattle
+89:17 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+89:18 " result " meta.embedded.block.antt
+89:26 "≡" meta.embedded.block.antt keyword.operator.antt
+89:28 "200" meta.embedded.block.antt constant.numeric.antt
+89:32 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+90:9 "total_if" keyword.other.clause.rattle
+90:18 "{" meta.embedded.block.antt punctuation.section.embedded.begin.rattle
+90:20 "2" meta.embedded.block.antt constant.numeric.antt
+90:22 "<" meta.embedded.block.antt keyword.operator.antt
+90:23 " this-call.lock_limit " meta.embedded.block.antt
+90:45 "}" meta.embedded.block.antt punctuation.section.embedded.end.rattle
+92:9 "Box" entity.name.type.rattle
+92:12 "::" keyword.operator.rattle
+92:14 "new" entity.name.function.call.rattle
+92:26 "::" keyword.operator.rattle
+92:28 "count_from_zero" entity.name.function.call.rattle
+93:7 ";" punctuation.separator.rattle
+94:5 "*" keyword.operator.rattle
+94:12 "as" storage.modifier.rattle
+94:15 "u8" support.type.primitive.rattle

@@ -1,0 +1,105 @@
+import { test } from "node:test";
+import * as assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { Goal, Problem, counterexample, formatCounterexample, parseHuman, parseJsonLine, UnsupportedVersion } from "../src/messages";
+
+const root = path.resolve(__dirname, "..", "..");
+const real = (n: string) => fs.readFileSync(path.join(root, "test", "fixtures", "real", n), "utf8");
+const json = (n: string) => fs.readFileSync(path.join(root, "test", "fixtures", "json", n), "utf8");
+
+test("JSON: a goal line keeps its place, notes and the text that answers it", () => {
+  const items = json("midpoint.jsonl")
+    .split("\n")
+    .map((l) => parseJsonLine(l))
+    .filter((x) => x !== undefined);
+  assert.equal(items.length, 2);
+  const g = items[0] as Goal;
+  assert.equal(g.kind, "goal");
+  assert.equal(g.status, "refused");
+  assert.equal(g.declaration, "midpoint");
+  assert.equal(g.name, "overflow_add-result");
+  assert.deepEqual([g.file, g.line, g.column], ["src/main.rt", 8, 5]);
+  assert.equal(g.paste[0].purpose, "answer");
+  assert.match(g.paste[0].text, /^from RattleGenerated\.Prelude use ThisTarget\n/);
+  assert.equal(formatCounterexample(counterexample(g.notes)), "args.a = 2147483648, args.b = 2147483648");
+  const fin = items[1]!;
+  assert.deepEqual(fin, { kind: "finished", verdict: "refused", exitStatus: 101, goals: 1, errors: 0, message: null });
+});
+
+test("JSON: unknown reasons and other text are skipped, an unknown version is refused", () => {
+  assert.equal(parseJsonLine("Proving m3 v0.1.0 (.)"), undefined);
+  assert.equal(parseJsonLine('{"reason":"something-new","version":1}'), undefined);
+  assert.equal(parseJsonLine('{"reason":"something-new","version":7}'), undefined);
+  assert.throws(() => parseJsonLine('{"reason":"goal","version":2}'), UnsupportedVersion);
+});
+
+test("real output: a refused contract has a goal at its line and a counterexample", () => {
+  const rep = parseHuman(real("prove-refused-counterexample.txt"), () => 5);
+  assert.equal(rep.goals.length, 1);
+  const g = rep.goals[0];
+  assert.equal(g.declaration, "double");
+  assert.equal(g.name, "returns");
+  assert.equal(g.status, "refused");
+  assert.equal(g.file, "src/main.rt");
+  assert.equal(g.line, 8);
+  assert.equal(g.column, 5);
+  assert.deepEqual(g.declarationAt, { line: 4, column: 1 });
+  assert.match(g.message, /^⟦result ≡ x \+ x \+ 1⟧/);
+  assert.equal(formatCounterexample(counterexample(g.notes)), "args.x = 0");
+  assert.ok(g.paste.some((p) => p.purpose === "answer" && /double-returns known = grind_qf/.test(p.text)));
+  // the closing line has no place, so it stays a problem without one
+  assert.ok(rep.problems.every((p) => p.file === undefined));
+  assert.ok(rep.rest.includes("found 1 error"));
+});
+
+test("real output: goals that proofs/ does not answer are open, and each has its own text", () => {
+  const rep = parseHuman(real("prove-open-goals.txt"));
+  assert.deepEqual(
+    rep.goals.map((g) => [g.declaration, g.name, g.status, g.line]),
+    [
+      ["double", "overflow_add-result", "open", 8],
+      ["double", "returns", "open", 8],
+      ["main", "println!double-requires", "open", 14],
+    ],
+  );
+  const first = rep.goals[0];
+  assert.ok(first.paste.some((p) => p.purpose === "default_tactic" && /default_tactic/.test(p.text)));
+  assert.ok(first.paste.some((p) => p.purpose === "answer" && /double-overflow_add-result/.test(p.text)));
+  // the answer for the first goal is not offered for the second
+  assert.ok(!rep.goals[1].paste.some((p) => p.purpose === "answer" && /overflow_add-result known/.test(p.text)));
+  assert.equal(counterexample(first.notes).length, 0);
+});
+
+test("real output: a type error is an error at its line and column, not a goal", () => {
+  const rep = parseHuman(real("prove-bodies-failed.txt"));
+  assert.equal(rep.goals.length, 0);
+  const [first, last] = rep.problems as Problem[];
+  assert.equal(first.message, "expected `u8`, found `&str`");
+  assert.deepEqual([first.file, first.line, first.column], ["src/main.rt", 14, 55]);
+  assert.equal(first.severity, "error");
+  assert.equal(last.file, undefined);
+  assert.match(last.message, /the bodies of `m2` failed, so nothing is proved/);
+});
+
+test("real output: a syntax error", () => {
+  const rep = parseHuman(real("run-syntax-error.txt"));
+  assert.equal(rep.problems[0].message, "expected `;`");
+  assert.equal(rep.problems[0].line, 15);
+});
+
+test("real output: a proof that went through has no goal and no error", () => {
+  const rep = parseHuman(real("prove-proved.txt"));
+  assert.equal(rep.goals.length, 0);
+  assert.equal(rep.problems.length, 0);
+});
+
+test("a counterexample with several values, wrapped by the compiler", () => {
+  const ce = counterexample(["x", "where it asks for `f a b`, at `known.args.a`", "= `1`, `known.args.b` = `2`, `known.n` = `-3`"]);
+  assert.deepEqual(ce, [
+    { name: "args.a", value: "1" },
+    { name: "args.b", value: "2" },
+    { name: "n", value: "-3" },
+  ]);
+  assert.deepEqual(counterexample(["the goal does not follow"]), []);
+});

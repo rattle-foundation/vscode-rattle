@@ -1,0 +1,283 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Rattle",
+  "scopeName": "source.rattle",
+  "fileTypes": ["rt"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#attributes" },
+    { "include": "#prove-macro" },
+    { "include": "#ghost-item" },
+    { "include": "#clause" },
+    { "include": "#literals" },
+    { "include": "#items" },
+    { "include": "#lifetimes" },
+    { "include": "#macros" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#functions" },
+    { "include": "#operators" },
+    { "include": "#punctuation" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.block.documentation.rattle",
+          "begin": "/\\*[*!](?![*/])",
+          "end": "\\*/",
+          "patterns": [{ "include": "#block-comment-body" }]
+        },
+        {
+          "name": "comment.block.rattle",
+          "begin": "/\\*",
+          "end": "\\*/",
+          "patterns": [{ "include": "#block-comment-body" }]
+        },
+        {
+          "name": "comment.line.documentation.rattle",
+          "match": "//[/!](?!/).*$"
+        },
+        {
+          "name": "comment.line.double-slash.rattle",
+          "match": "//.*$"
+        }
+      ]
+    },
+    "block-comment-body": {
+      "patterns": [
+        {
+          "name": "comment.block.rattle",
+          "begin": "/\\*",
+          "end": "\\*/",
+          "patterns": [{ "include": "#block-comment-body" }]
+        }
+      ]
+    },
+    "attributes": {
+      "name": "meta.attribute.rattle",
+      "begin": "#!?\\[",
+      "beginCaptures": { "0": { "name": "punctuation.definition.attribute.rattle" } },
+      "end": "\\]",
+      "endCaptures": { "0": { "name": "punctuation.definition.attribute.rattle" } },
+      "patterns": [
+        { "include": "#literals" },
+        { "include": "#attribute-brackets" },
+        {
+          "name": "entity.name.function.attribute.rattle",
+          "match": "\\b(?:total|never_panics|unconfined|partial|dialect|targets|total_if|panics_only_if|derive|test|cfg|cfg_attr|allow|warn|deny|forbid|path|inline|repr|must_use|non_exhaustive|no_mangle)\\b(?!\\s*[:=])"
+        },
+        { "match": "[A-Za-z_][A-Za-z0-9_]*", "name": "variable.other.attribute.rattle" }
+      ]
+    },
+    "attribute-brackets": {
+      "begin": "[\\[(]",
+      "end": "[\\])]",
+      "patterns": [
+        { "include": "#literals" },
+        { "include": "#attribute-brackets" },
+        { "match": "[A-Za-z_][A-Za-z0-9_]*", "name": "variable.other.attribute.rattle" }
+      ]
+    },
+    "antt-braces": {
+      "name": "meta.embedded.block.antt",
+      "begin": "\\{(?![-!])",
+      "beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.rattle" } },
+      "end": "\\}",
+      "endCaptures": { "0": { "name": "punctuation.section.embedded.end.rattle" } },
+      "patterns": [
+        { "include": "#antt-nested" },
+        { "include": "source.antt" }
+      ]
+    },
+    "antt-nested": {
+      "begin": "\\{(?![-!])",
+      "end": "\\}",
+      "patterns": [
+        { "include": "#antt-nested" },
+        { "include": "source.antt" }
+      ]
+    },
+    "prove-macro": {
+      "begin": "\\b(prove)(!)(?=\\s*\\{)",
+      "beginCaptures": {
+        "1": { "name": "keyword.other.prove.rattle" },
+        "2": { "name": "keyword.other.prove.rattle" }
+      },
+      "end": "(?<=\\})",
+      "patterns": [{ "include": "#antt-braces" }]
+    },
+    "ghost-item": {
+      "begin": "\\b(ghost)\\b(?=\\s*(?:[A-Za-z_][A-Za-z0-9_'-]*\\s*)?(?:[:={]))",
+      "beginCaptures": { "1": { "name": "keyword.other.ghost.rattle" } },
+      "end": "(?<=\\})(?!\\s*=)|(?=;)",
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#antt-braces" },
+        { "match": "[A-Za-z_][A-Za-z0-9_'-]*", "name": "variable.other.member.ghost.rattle" },
+        { "match": "[:=]", "name": "keyword.operator.rattle" }
+      ]
+    },
+    "clause": {
+      "begin": "\\b(requires\\*?|ensures\\*?|total_if|panics_only_if|canceled|always|spec)(?=\\s*(?:[A-Za-z_][A-Za-z0-9_-]*\\s*){0,2}\\{(?![-!]))",
+      "beginCaptures": { "1": { "name": "keyword.other.clause.rattle" } },
+      "end": "(?<=\\})",
+      "patterns": [
+        { "include": "#comments" },
+        { "include": "#antt-braces" },
+        { "match": "\\b(?:io|defaults)\\b", "name": "storage.modifier.clause.rattle" },
+        { "match": "[A-Za-z_][A-Za-z0-9_-]*", "name": "entity.name.label.clause.rattle" }
+      ]
+    },
+    "literals": {
+      "patterns": [
+        {
+          "name": "string.quoted.double.raw.rattle",
+          "begin": "\\b(?:b?r)(#*)\"",
+          "end": "\"\\1",
+          "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.rattle" } },
+          "endCaptures": { "0": { "name": "punctuation.definition.string.end.rattle" } }
+        },
+        {
+          "name": "string.quoted.double.rattle",
+          "begin": "(?:\\b(?:b|c))?\"",
+          "end": "\"",
+          "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.rattle" } },
+          "endCaptures": { "0": { "name": "punctuation.definition.string.end.rattle" } },
+          "patterns": [
+            {
+              "name": "constant.character.escape.rattle",
+              "match": "\\\\(?:x[0-9a-fA-F]{2}|u\\{[0-9a-fA-F_]{1,6}\\}|[nrt0\\\\'\"]|$)"
+            }
+          ]
+        },
+        {
+          "name": "string.quoted.single.char.rattle",
+          "match": "(?<![\\w'])b?'(?:[^'\\\\\\n]|\\\\(?:x[0-9a-fA-F]{2}|u\\{[0-9a-fA-F_]{1,6}\\}|[nrt0\\\\'\"]))'"
+        },
+        {
+          "name": "constant.numeric.float.rattle",
+          "match": "\\b[0-9][0-9_]*(?:\\.[0-9][0-9_]*(?:[eE][+-]?[0-9_]+)?|[eE][+-]?[0-9_]+)(?:f32|f64)?\\b"
+        },
+        {
+          "name": "constant.numeric.integer.rattle",
+          "match": "\\b(?:0x[0-9a-fA-F_]+|0o[0-7_]+|0b[01_]+|[0-9][0-9_]*)(?:[iu](?:8|16|32|64|128|size)|f32|f64)?\\b"
+        },
+        {
+          "name": "constant.language.rattle",
+          "match": "\\b(?:true|false)\\b"
+        }
+      ]
+    },
+    "items": {
+      "patterns": [
+        {
+          "match": "\\b(fn)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.function.rattle" },
+            "2": { "name": "entity.name.function.rattle" }
+          }
+        },
+        {
+          "match": "\\b(struct|enum|union|trait|type)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.rattle" },
+            "2": { "name": "entity.name.type.rattle" }
+          }
+        },
+        {
+          "match": "\\b(mod)\\s+([A-Za-z_][A-Za-z0-9_]*)",
+          "captures": {
+            "1": { "name": "storage.type.module.rattle" },
+            "2": { "name": "entity.name.namespace.rattle" }
+          }
+        },
+        {
+          "match": "\\b(const|static)\\s+(?:(mut)\\s+)?([A-Z_][A-Z0-9_]*)\\b",
+          "captures": {
+            "1": { "name": "storage.type.rattle" },
+            "2": { "name": "storage.modifier.mut.rattle" },
+            "3": { "name": "variable.other.constant.rattle" }
+          }
+        }
+      ]
+    },
+    "lifetimes": {
+      "patterns": [
+        {
+          "match": "'(?:static|_)\\b",
+          "name": "storage.modifier.lifetime.rattle"
+        },
+        {
+          "match": "'[a-zA-Z_][a-zA-Z0-9_]*\\b(?!')",
+          "name": "storage.modifier.lifetime.rattle"
+        }
+      ]
+    },
+    "macros": {
+      "patterns": [
+        {
+          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)(!)(?=\\s*[\\[({])",
+          "captures": {
+            "1": { "name": "entity.name.function.macro.rattle" },
+            "2": { "name": "entity.name.function.macro.rattle" }
+          }
+        }
+      ]
+    },
+    "keywords": {
+      "patterns": [
+        {
+          "name": "keyword.control.rattle",
+          "match": "\\b(?:if|else|match|loop|while|for|in|return|break|continue|await|yield)\\b"
+        },
+        {
+          "name": "storage.modifier.rattle",
+          "match": "\\b(?:pub|mut|ref|unsafe|extern|async|move|dyn|const|static|impl|where|use|crate|super|let|as)\\b"
+        },
+        {
+          "name": "variable.language.rattle",
+          "match": "\\b(?:self|Self)\\b"
+        },
+        {
+          "name": "support.variable.contract.rattle",
+          "match": "(?<=\\.)(?:now|old|new)\\b"
+        }
+      ]
+    },
+    "types": {
+      "patterns": [
+        {
+          "name": "support.type.primitive.rattle",
+          "match": "\\b(?:bool|char|str|f32|f64|[iu](?:8|16|32|64|128|size))\\b"
+        },
+        {
+          "name": "entity.name.type.rattle",
+          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+        }
+      ]
+    },
+    "functions": {
+      "patterns": [
+        {
+          "match": "\\b([a-z_][A-Za-z0-9_]*)(?=\\s*(?:::<[^>]*>)?\\s*\\()",
+          "name": "entity.name.function.call.rattle"
+        }
+      ]
+    },
+    "operators": {
+      "patterns": [
+        {
+          "name": "keyword.operator.rattle",
+          "match": "=>|->|::|\\.\\.=?|&&|\\|\\||[=!<>+\\-*/%^&|]=?|<<=?|>>=?|[?@]|≡|≤|≥|≠|×|⊎|→|↦"
+        }
+      ]
+    },
+    "punctuation": {
+      "patterns": [
+        { "name": "punctuation.separator.rattle", "match": "[,;]" },
+        { "name": "punctuation.accessor.rattle", "match": "\\." }
+      ]
+    }
+  }
+}
