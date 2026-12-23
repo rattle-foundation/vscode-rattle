@@ -266,11 +266,12 @@ async function formatNone(): Promise<void> {
 async function formatReal(): Promise<void> {
   const { ed, a } = await prepareFormat();
   assert.equal(a.formatterOffered(), true);
-  const messy = ed.document.getText().replace("fn max(x: u8, y: u8)", "fn  max( x:u8,y:u8 )");
+  const src0 = ed.document.getText();
+  const messy = src0.includes("fn max(x: u8, y: u8)") ? src0.replace("fn max(x: u8, y: u8)", "fn  max( x:u8,y:u8 )") : src0.replace(/fn double\(([^)]*)\)/, "fn  double( $1 )  ");
   assert.notEqual(messy, ed.document.getText());
   await ed.edit((b) => b.replace(new vscode.Range(ed.document.positionAt(0), ed.document.positionAt(ed.document.getText().length)), messy));
   const want = await new Promise<string>((resolve, reject) => {
-    const c = execFile(path.join(process.env.RATTLE_PKG!, "cargo-rattle"), ["fmt", "--stdin"], { cwd: folder(), maxBuffer: 1 << 24 }, (e, out) => (e ? reject(e) : resolve(out)));
+    const c = execFile(path.join(process.env.RATTLE_PKG!, process.platform === "win32" ? "cargo-rattle.exe" : "cargo-rattle"), ["fmt", "--stdin"], { cwd: folder(), maxBuffer: 1 << 24 }, (e, out) => (e ? reject(e) : resolve(out)));
     c.stdin!.end(messy);
   });
   assert.notEqual(want, messy, "the real formatter changes the messy text");

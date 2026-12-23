@@ -103,3 +103,22 @@ test("stop ends the whole tree of a run, not only its first process", { skip }, 
   await new Promise((res) => setTimeout(res, 2000));
   assert.equal(pings(), before, "no process of the tree is left");
 });
+
+test("fmt --stdin through the filter: CRLF stays CRLF, a syntax error is a sentence (a package that has rattle_format)", { skip: skip || (fs.existsSync(path.join(pkg ?? "", "rattle_format.exe")) ? false : "this package has no rattle_format.exe") }, async () => {
+  const { filter } = await import("../src/runner");
+  const { interpretFormat, listsFmt } = await import("../src/fmt");
+  const c = found(locateCargoRattle(env("C:\\nowhere", []), pkg!));
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "fmt dir "));
+  const help = await capture(c, ["--help"], base);
+  assert.equal(listsFmt(help.text), true);
+  const input = "fn  main( ){\r\nlet x:u8=1;\r\n}\r\n";
+  const r = interpretFormat(await filter(c, ["fmt", "--stdin"], base, Buffer.from(input, "utf8"), 60000), input);
+  assert.equal(r.kind, "text");
+  const text = (r as { text: string }).text;
+  assert.equal(/(^|[^\r])\n/.test(text), false, "every line end is CRLF");
+  assert.match(text, /fn main\(\)/);
+  const bad = "fn (\r\n";
+  const e = interpretFormat(await filter(c, ["fmt", "--stdin"], base, Buffer.from(bad, "utf8"), 60000), bad);
+  assert.equal(e.kind, "error");
+  console.log("windows fmt error: " + (e as { message: string }).message);
+});
