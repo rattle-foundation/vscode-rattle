@@ -1,0 +1,93 @@
+name: ci
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  RATTLE_RELEASE: v0.1.0-preview.2
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22.x
+      - run: npm ci
+      - run: npm run build
+      - run: npm run compile:e2e
+      - run: npm test
+      - name: Package the extension
+        run: npm run package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vsix
+          path: rattle-*.vsix
+      - name: Get the Rattle package of the release, and check it against the release's own SHA256SUMS
+        run: |
+          mkdir -p "$RUNNER_TEMP/rattle" && cd "$RUNNER_TEMP/rattle"
+          base=https://github.com/rattle-foundation/rattle/releases/download/$RATTLE_RELEASE
+          curl -fsSLO "$base/rattle-x86_64-linux.tar.xz"
+          curl -fsSLO "$base/SHA256SUMS"
+          grep '[ *]rattle-x86_64-linux.tar.xz$' SHA256SUMS | sha256sum -c -
+          tar xJf rattle-x86_64-linux.tar.xz
+          ls
+      - name: Tools for the virtual screen
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends xvfb xdotool imagemagick libsecret-1-0
+      - name: A day of work in a real VS Code (folders with a space and an umlaut, type, borrow, contract and open-goal errors, Run, no package, no compiler)
+        run: |
+          export RATTLE_PKG_DIR="$RUNNER_TEMP/rattle/rattle-x86_64-linux" EXT="$PWD" SHOTS="$RUNNER_TEMP/shots"
+          bash e2e/walk.sh new new-space new-umlaut type borrow contract goal single single-file nocompiler close
+      - name: Format Document with the real cargo-rattle fmt, and a folder that is not trusted starts no program, and a setting of the folder never counts
+        run: |
+          export RATTLE_PKG_DIR="$RUNNER_TEMP/rattle/rattle-x86_64-linux"
+          ln -s "$PWD" "$HOME/ext"
+          bash e2e/in-container.sh trust:dark trust-ws:dark format-real:dark
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-linux
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: ignore
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22.x
+      - run: npm ci
+      - run: npm run build
+      - run: npm run compile:e2e
+      - name: Get the Windows package of the release, and check it against SHA256SUMS
+        shell: pwsh
+        run: |
+          $d = "$env:RUNNER_TEMP\rattle"; New-Item -ItemType Directory $d | Out-Null; Set-Location $d
+          $base = "https://github.com/rattle-foundation/rattle/releases/download/$env:RATTLE_RELEASE"
+          Invoke-WebRequest "$base/rattle-x86_64-windows.zip" -OutFile rattle.zip
+          Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS
+          $want = ((Get-Content SHA256SUMS | Where-Object { $_ -match "rattle-x86_64-windows.zip$" }) -split "\s+")[0]
+          if ((Get-FileHash rattle.zip -Algorithm SHA256).Hash.ToLower() -ne $want.ToLower()) { throw "sha256 of the Windows package differs from SHA256SUMS" }
+          Expand-Archive rattle.zip -DestinationPath .
+          Get-ChildItem
+      - name: Unit tests, with the real compiler for the tests that need it
+        shell: pwsh
+        run: |
+          $env:RATTLE_WIN_PKG = (Get-ChildItem "$env:RUNNER_TEMP\rattle" -Directory | Select-Object -First 1).FullName
+          npm test
+      - name: A day of work in a real VS Code (folders with a space and an umlaut, errors at their line, Run, no package, no compiler)
+        shell: pwsh
+        run: |
+          $env:RATTLE_WIN_PKG = (Get-ChildItem "$env:RUNNER_TEMP\rattle" -Directory | Select-Object -First 1).FullName
+          $env:RATTLE_WIN_WORK = $PWD.Path
+          $env:RATTLE_WIN_ROOT = "$env:RUNNER_TEMP\walk"
+          .\e2e\win\walk.ps1 new new-space new-umlaut type borrow single nocompiler format

@@ -10,11 +10,9 @@ import {
   Item,
   Problem,
   UnsupportedVersion,
-  counterexample,
-  formatCounterexample,
+  goalMessage,
   parseHuman,
   parseJsonLine,
-  tacticReason,
 } from "./messages";
 import { Running, capture, filter, run } from "./runner";
 
@@ -43,6 +41,9 @@ export interface Api {
   /** The sentence that was shown because no compiler was found, if any */
   missingMessage(): string | undefined;
   runs(): number;
+  runTaskCount(): number;
+  /** For the tests: every message that was shown to the person, in order */
+  messages(): string[];
 }
 
 const out = vscode.window.createOutputChannel("Rattle");
@@ -56,6 +57,8 @@ let client: LanguageClient | undefined;
 let warnedMissing = false;
 let missingShown: string | undefined;
 let runCount = 0;
+let runTasks = 0;
+const shown: string[] = [];
 const latest = new Map<string, number>();
 let jsonSupport = new Map<string, boolean>();
 
@@ -89,21 +92,46 @@ function trusted(): boolean {
   return vscode.workspace.isTrusted;
 }
 
-function cargoRattle(): Command | undefined {
+let compilerMissing = false;
+
+/** Where cargo-rattle is, and the state of the status item that says it is missing. Never starts anything. */
+function refreshCompiler(): void {
+  compilerMissing = !("found" in locateCargoRattle(env(), config().get<string>("compilerPath", "")));
+  renderStatus();
+}
+
+function tellMissing(message: string): void {
+  shown.push(message);
+  const install = "Open the install page";
+  const setting = "Set the path";
+  void vscode.window.showWarningMessage(message, install, setting).then((pick) => {
+    if (pick === install) {
+      void vscode.env.openExternal(vscode.Uri.parse(INSTALL_URL));
+    } else if (pick === setting) {
+      void vscode.commands.executeCommand("workbench.action.openSettings", "rattle.compilerPath");
+    }
+  });
+}
+
+/** `explicit`: the person asked (a command, the status item). A save that finds no compiler says it once; a command says it every time. */
+function cargoRattle(explicit = false): Command | undefined {
   const r = locateCargoRattle(env(), config().get<string>("compilerPath", ""));
   if ("found" in r) {
+    if (compilerMissing) {
+      compilerMissing = false;
+      renderStatus();
+    }
     return r.found;
   }
   out.appendLine(r.missing);
   missingShown = r.missing;
-  if (!warnedMissing) {
+  if (!compilerMissing) {
+    compilerMissing = true;
+    renderStatus();
+  }
+  if (explicit || !warnedMissing) {
     warnedMissing = true;
-    const open = "Open the install page";
-    void vscode.window.showInformationMessage(r.missing, open).then((pick) => {
-      if (pick === open) {
-        void vscode.env.openExternal(vscode.Uri.parse(INSTALL_URL));
-      }
-    });
+    tellMissing(r.missing);
   }
   return undefined;
 }
@@ -138,10 +166,22 @@ function packageOfActive(): string | undefined {
 
 const told = new Set<string>();
 
+/** A command that needs a package, asked for in a file that has none: say why, in words about this file */
+function explainNoPackage(): void {
+  const doc = vscode.window.activeTextEditor?.document;
+  const message =
+    doc && doc.languageId === "rattle" && doc.uri.scheme === "file"
+      ? `${path.basename(doc.fileName)} is not in a Rattle package: there is no Rattle.json in its folder or above it inside the folder you opened. Open the package's folder, or make one with \`cargo rattle new NAME\`.`
+      : "Open a file of a Rattle package (a folder with Rattle.json) first.";
+  shown.push(message);
+  void vscode.window.showInformationMessage(message);
+}
+
 /** A sentence that cargo-rattle said about why it did nothing: once for a save, every time for a command */
 function tell(message: string, explicit: boolean): void {
   if (explicit || !told.has(message)) {
     told.add(message);
+    shown.push(`Rattle: ${message}`);
     void vscode.window.showWarningMessage(`Rattle: ${message}`);
   }
 }
@@ -151,9 +191,13 @@ function setState(folder: string, s: PackageState): void {
   renderStatus();
 }
 
-const WINDOWS_NOTE = process.platform === "win32" ? "Rattle on Windows proves nothing: nothing models Windows, so cargo-rattle prove is for Linux only. Saving still checks the code and its types." : undefined;
+const WINDOWS_NOTE = process.platform === "win32" ? "Proofs need Linux: nothing models Windows, so cargo-rattle prove is for Linux only. Saving still checks the code and its types." : undefined;
 
 function statusLabel(s: PackageState | undefined): { text: string; tip: string } {
+  if (process.platform === "win32" && (!s || s.phase === "unproved")) {
+    // nothing can be proved here: do not say "not proved", as if a proof were one click away
+    return { text: "$(info) Rattle: proofs need Linux", tip: `${WINDOWS_NOTE ?? ""} Click to check the code and its types.${s?.note && !/^`?prove`? is for Linux only/.test(s.note) ? " " + s.note : ""}` };
+  }
   if (!s) {
     return { text: "$(circle-outline) Rattle: not proved", tip: WINDOWS_NOTE ?? "Nothing has been proved in this package. Click to prove it." };
   }
@@ -174,20 +218,43 @@ function statusLabel(s: PackageState | undefined): { text: string; tip: string }
   }
 }
 
+function showStatus(text: string, tip: string, command: string, warn = false): void {
+  status.text = text;
+  status.tooltip = tip;
+  status.command = command;
+  status.backgroundColor = warn ? new vscode.ThemeColor("statusBarItem.warningBackground") : undefined;
+  status.accessibilityInformation = { label: `${text.replace(/\$\([^)]*\)\s*/g, "")}. ${tip}`, role: "button" };
+  status.show();
+}
+
 function renderStatus(): void {
   const ed = vscode.window.activeTextEditor;
   const lang = ed?.document.languageId;
-  const folder = packageOfActive();
-  if (!folder || (lang !== undefined && lang !== "rattle" && lang !== "antt" && !ed?.document.fileName.endsWith("Rattle.json"))) {
+  const ours = lang === "rattle" || lang === "antt" || ed?.document.fileName.endsWith("Rattle.json") === true;
+  if (lang !== undefined && !ours) {
     status.hide();
+    return;
+  }
+  const folder = packageOfActive();
+  if (compilerMissing && (ours || folder)) {
+    showStatus("$(warning) Rattle: not installed", "cargo-rattle was not found, so nothing is checked or proved. Click for the install page.", "rattle.showInstall", true);
+    return;
+  }
+  if (!folder) {
+    if (ours && lang === "rattle") {
+      showStatus("$(info) Rattle: no package", "This file has no Rattle.json in its folder or above it, so it is colored but not checked. Click to see what to do.", "rattle.explainNoPackage");
+    } else {
+      status.hide();
+    }
+    return;
+  }
+  if (!trusted()) {
+    showStatus("$(shield) Rattle: restricted", "This folder is not trusted, so Rattle runs no program here. Click to manage trust.", "workbench.trust.manage");
     return;
   }
   const s = states.get(folder);
   const { text, tip } = statusLabel(s);
-  status.text = text;
-  status.tooltip = tip;
-  status.command = s?.phase === "proving" || s?.phase === "checking" ? "rattle.cancel" : "rattle.prove";
-  status.show();
+  showStatus(text, tip, s?.phase === "proving" || s?.phase === "checking" ? "rattle.cancel" : process.platform === "win32" ? "rattle.check" : "rattle.prove");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -211,24 +278,6 @@ async function rangeAt(file: string, line: number | undefined, column: number | 
     // a file that is not there: fall through
   }
   return new vscode.Range(l, Math.max(0, (column ?? 1) - 1), l, Math.max(0, (column ?? 1) - 1) + 1);
-}
-
-export function goalMessage(g: Goal): string {
-  const ce = counterexample(g.notes);
-  const parts: string[] = [];
-  if (ce.length > 0) {
-    parts.push(`Counterexample: ${formatCounterexample(ce)}`);
-  }
-  const verb = g.status === "open" ? "Open goal" : g.status === "timed_out" ? "Goal not proved in time" : "Refused goal";
-  parts.push(`${verb} \`${g.name}\` of \`${g.declaration}\`: ${g.message}`);
-  const reason = tacticReason(g.notes.filter((n) => !/^The hypotheses hold, and the goal fails/.test(n)));
-  if (reason && g.status !== "open") {
-    parts.push(reason);
-  }
-  if (g.status === "open") {
-    parts.push("proofs/ has no answer for it. Use the quick fix to copy the text that answers it.");
-  }
-  return parts.join("\n");
 }
 
 async function publish(
@@ -324,11 +373,12 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
   if (!trusted()) {
     // a save says nothing; a command that the person asked for says why it did nothing
     if (explicit) {
+      shown.push("trust");
       void vscode.window.showWarningMessage("Rattle runs programs only in a trusted workspace. Trust this folder to check or prove.");
     }
     return;
   }
-  const cmd = cargoRattle();
+  const cmd = cargoRattle(explicit);
   if (!cmd) {
     return;
   }
@@ -439,7 +489,7 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
     tell(cannot, explicit);
     return;
   }
-  const errorCount = problems.filter((p) => p.severity === "error").length;
+  const errorCount = problems.filter((p) => p.severity === "error" && p.file !== undefined).length;
   const collection = mode === "prove" ? proofDiagnostics : checkDiagnostics;
   await publish(folder, collection, goals, problems);
   if (mode === "prove") {
@@ -524,6 +574,7 @@ async function formatDocument(doc: vscode.TextDocument, token: vscode.Cancellati
   if (f.kind === "error") {
     out.appendLine(`Format: ${f.message}`);
     formatMessageShown = f.message;
+    shown.push(`Rattle: ${f.message}`);
     void vscode.window.showWarningMessage(`Rattle: ${f.message}`);
     return [];
   }
@@ -543,6 +594,7 @@ let anttMissingShown: string | undefined;
 function tellAnttMissing(): void {
   if (anttMissing && anttMissingShown === undefined && vscode.workspace.textDocuments.some((d) => d.languageId === "antt")) {
     anttMissingShown = ANTT_MISSING;
+    shown.push(ANTT_MISSING);
     void vscode.window.showInformationMessage(ANTT_MISSING);
   }
 }
@@ -602,7 +654,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
   const prove = async (folder?: string) => {
     const f = folder ?? packageOfActive();
     if (!f) {
-      void vscode.window.showInformationMessage("Open a file of a Rattle package (a folder with Rattle.json) first.");
+      explainNoPackage();
       return;
     }
     if (running.has(f) && states.get(f)?.phase === "proving") {
@@ -613,14 +665,71 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     await runPackage(f, "prove", true);
   };
 
+  const runProgram = async () => {
+    const f = packageOfActive();
+    if (!f) {
+      explainNoPackage();
+      return;
+    }
+    if (!trusted()) {
+      shown.push("trust");
+      void vscode.window.showWarningMessage("Rattle runs programs only in a trusted workspace. Trust this folder to run the package.");
+      return;
+    }
+    const cmd = cargoRattle(true);
+    if (!cmd) {
+      return;
+    }
+    await vscode.workspace.saveAll(false);
+    const folderObj = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(f));
+    const task = new vscode.Task(
+      { type: "rattle", command: "run" },
+      folderObj ?? vscode.TaskScope.Workspace,
+      "Run",
+      "Rattle",
+      // a program and its arguments, never a shell string: a folder name with spaces or an umlaut needs no quoting
+      new vscode.ProcessExecution(cmd.exe, [...cmd.prefix, "run"], { cwd: f, env: { NO_COLOR: "1", PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" } }),
+    );
+    task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Dedicated, clear: true, focus: false };
+    runTasks++;
+    await vscode.tasks.executeTask(task);
+  };
+
   context.subscriptions.push(
     vscode.commands.registerCommand("rattle.prove", () => prove()),
     vscode.commands.registerCommand("rattle.check", async () => {
       const f = packageOfActive();
-      if (f) {
-        await vscode.workspace.saveAll(false);
-        await runPackage(f, "check", true);
+      if (!f) {
+        explainNoPackage();
+        return;
       }
+      await vscode.workspace.saveAll(false);
+      await runPackage(f, "check", true);
+    }),
+    vscode.commands.registerCommand("rattle.run", runProgram),
+    vscode.commands.registerCommand("rattle.showInstall", () => {
+      const m = missingShown ?? "Rattle was not found.";
+      tellMissing(m);
+    }),
+    vscode.commands.registerCommand("rattle.explainNoPackage", explainNoPackage),
+    vscode.languages.registerCodeLensProvider({ language: "rattle", scheme: "file" }, {
+      provideCodeLenses(doc) {
+        if (!trusted() || !packageFolder(doc.uri.fsPath)) {
+          return [];
+        }
+        const lenses: vscode.CodeLens[] = [];
+        for (let i = 0; i < doc.lineCount; i++) {
+          if (/^\s*(pub\s+)?fn\s+main\s*\(/.test(doc.lineAt(i).text)) {
+            const r = new vscode.Range(i, 0, i, 0);
+            lenses.push(new vscode.CodeLens(r, { title: "Run", command: "rattle.run", tooltip: "Build the package and run it" }));
+            if (process.platform !== "win32") {
+              // the Windows package proves nothing: no button that can only say so
+              lenses.push(new vscode.CodeLens(r, { title: "Prove", command: "rattle.prove", tooltip: "Prove the contracts of the package" }));
+            }
+          }
+        }
+        return lenses;
+      },
     }),
     vscode.commands.registerCommand("rattle.cancel", () => {
       const f = packageOfActive();
@@ -642,7 +751,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     vscode.languages.registerCodeActionsProvider({ language: "rattle" }, new AnswerActions(), {
       providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
     }),
-    vscode.window.onDidChangeActiveTextEditor(renderStatus),
+    vscode.window.onDidChangeActiveTextEditor(() => {
+      refreshCompiler();
+    }),
     vscode.workspace.onDidSaveTextDocument((doc) => {
       const f = folderOf(doc);
       if (!f || !/\.(rt|antt)$/.test(doc.fileName)) {
@@ -665,18 +776,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
       if (e.affectsConfiguration("rattle")) {
         jsonSupport = new Map();
         warnedMissing = false;
+        refreshCompiler();
         void startAntt(context);
         void refreshFormatter();
       }
     }),
     vscode.workspace.onDidGrantWorkspaceTrust(() => {
+      renderStatus();
       void startAntt(context);
       void refreshFormatter();
     }),
     { dispose: () => formatter?.dispose() },
   );
 
-  renderStatus();
+  refreshCompiler();
   void startAntt(context);
   void refreshFormatter();
 
@@ -692,6 +805,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     refreshFormatter,
     missingMessage: () => missingShown,
     runs: () => runCount,
+    runTaskCount: () => runTasks,
+    messages: () => [...shown],
   };
 }
 

@@ -377,3 +377,30 @@ function trimBlank(lines: string[]): string[] {
   }
   return out;
 }
+
+/** The text under a goal's line in the editor: the counterexample first, then the goal, then what may be used to prove it. */
+export function goalMessage(g: Goal): string {
+  const ce = counterexample(g.notes);
+  const parts: string[] = [];
+  if (ce.length > 0) {
+    parts.push(`Counterexample: ${formatCounterexample(ce)}`);
+  }
+  const verb = g.status === "open" ? "Open goal" : g.status === "timed_out" ? "Goal not proved in time" : "Refused goal";
+  parts.push(`${verb} \`${g.name}\` of \`${g.declaration}\`: ${g.message}`);
+  const reason = tacticReason(g.notes.filter((n) => !/^The hypotheses hold, and the goal fails/.test(n)));
+  if (reason && g.status !== "open") {
+    parts.push(reason);
+  }
+  if (g.facts.length > 0) {
+    // a fact can run over several lines: the lines after the first sit under its name
+    const lines = g.facts.map((f) => {
+      const text = f.text.length > 160 ? f.text.slice(0, 157) + "..." : f.text;
+      return `  ${f.name}${f.given ? " (given)" : ""}: ${text.split("\n").map((l) => l.trim()).join("\n    ")}`;
+    });
+    parts.push(`Known facts:\n${lines.join("\n")}`);
+  }
+  if (g.status === "open") {
+    parts.push("proofs/ has no answer for it. Use the quick fix to copy the text that answers it.");
+  }
+  return parts.join("\n");
+}

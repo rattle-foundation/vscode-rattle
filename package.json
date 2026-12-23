@@ -2,7 +2,7 @@
   "name": "rattle",
   "displayName": "Rattle",
   "description": "Rattle and AnTT in VS Code: highlighting, open proof goals and counterexamples at their lines, and the AnTT language server.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "rattle-foundation",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
@@ -118,6 +118,12 @@
         "category": "Rattle"
       },
       {
+        "command": "rattle.run",
+        "title": "Run the package",
+        "category": "Rattle",
+        "icon": "$(play)"
+      },
+      {
         "command": "rattle.cancel",
         "title": "Stop the running check or proof",
         "category": "Rattle"
@@ -136,6 +142,16 @@
         "command": "rattle.restartAntt",
         "title": "Restart the AnTT language server",
         "category": "Rattle"
+      },
+      {
+        "command": "rattle.showInstall",
+        "title": "Explain what Rattle needs here",
+        "category": "Rattle"
+      },
+      {
+        "command": "rattle.explainNoPackage",
+        "title": "Explain what Rattle needs here",
+        "category": "Rattle"
       }
     ],
     "menus": {
@@ -143,6 +159,21 @@
         {
           "command": "rattle.copyGoalAnswer",
           "when": "false"
+        },
+        {
+          "command": "rattle.showInstall",
+          "when": "false"
+        },
+        {
+          "command": "rattle.explainNoPackage",
+          "when": "false"
+        }
+      ],
+      "editor/title/run": [
+        {
+          "command": "rattle.run",
+          "when": "resourceLangId == rattle",
+          "group": "navigation@1"
         }
       ]
     },
@@ -187,14 +218,28 @@
           "markdownDescription": "Offer `cargo-rattle fmt` as the formatter for `.rt` files, when the Rattle package has that command. It never formats on save by itself: turn on `editor.formatOnSave` for `[rattle]` if you want that."
         }
       }
-    }
+    },
+    "taskDefinitions": [
+      {
+        "type": "rattle",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "description": "The cargo-rattle command"
+          }
+        }
+      }
+    ]
   },
   "scripts": {
     "build": "node scripts/build.mjs",
     "compile:e2e": "tsc -p e2e/tsconfig.json",
     "compile:tests": "tsc -p tsconfig.test.json",
     "test": "npm run compile:tests && node scripts/test.mjs",
-    "package": "npm run build && vsce package --no-dependencies -o rattle-0.1.0.vsix",
+    "package": "npm run build && vsce package --no-dependencies -o rattle-0.2.0.vsix",
     "snapshots": "npm run compile:tests && node scripts/snapshots.mjs"
   },
   "dependencies": {

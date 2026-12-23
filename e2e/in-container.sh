@@ -66,9 +66,14 @@ run() { # SUITE THEME WORKSPACE-NAME|none PKG [ENV=VALUE...]
 }
 
 # A window that is not trusted, and the same window trusted: what each of them starts. The real VS Code binary, driven by keys.
-trust() { # untrusted|trusted
+trust() { # untrusted|trusted [ws]   ws: no compiler anywhere but the folder's own .vscode/settings.json, which must count in neither window
   local mode=$1 udd; udd=$(mktemp -d); mkdir -p "$udd/User"
-  fresh a max-proved; rm -f /tmp/shim-ran
+  fresh a max-proved; rm -f /tmp/shim-ran /tmp/shim-ws-ran
+  if [ "${2:-}" = ws ]; then
+    mkdir -p "$HOME/shim-ws" "$HOME/ws/a/.vscode"
+    for p in cargo-rattle antt; do printf '#!/bin/bash\necho %s >> /tmp/shim-ws-ran\nexec %s/%s "$@"\n' "$p" "$PKG" "$p" > "$HOME/shim-ws/$p"; done; chmod +x "$HOME"/shim-ws/*
+    printf '{"rattle.compilerPath": "%s", "rattle.anttPath": "%s/antt"}\n' "$HOME/shim-ws" "$HOME/shim-ws" > "$HOME/ws/a/.vscode/settings.json"
+  fi
   local flags="--no-sandbox --disable-gpu --disable-dev-shm-usage --force-device-scale-factor=2 --skip-welcome --skip-release-notes --disable-extensions"
   cat > "$udd/User/settings.json" <<JSON
 {"workbench.colorTheme": "Default Dark Modern", "workbench.startupEditor": "none", "update.mode": "none", "telemetry.telemetryLevel": "off",
@@ -78,7 +83,7 @@ JSON
   [ "$mode" = trusted ] && flags="$flags --disable-workspace-trust"
   local code; code=$(ls -d "$HOME"/ext/.vscode-test/vscode-linux-x64-*/code)
   echo "== $mode window"
-  mkdir -p "$HOME/.rattle"; rm -rf "$HOME/.rattle/current"; ln -s "$HOME/shim-mark" "$HOME/.rattle/current"   # VS Code takes PATH from the login shell, so the stand-ins go where the extension looks next
+  mkdir -p "$HOME/.rattle"; rm -rf "$HOME/.rattle/current"; [ "${2:-}" = ws ] || ln -s "$HOME/shim-mark" "$HOME/.rattle/current"   # VS Code takes PATH from the login shell, so the stand-ins go where the extension looks next
   ( xvfb-run -a -s "-screen 0 2800x1700x24" bash -c '
       "$0" --extensionDevelopmentPath="$1" --user-data-dir "$2" $3 "$4" "$4/src/main.rt" "$4/proofs/Lib.antt" >/dev/null 2>&1 &
       sleep 30
@@ -87,12 +92,13 @@ JSON
       import -window root "'"$SHOTS"'/first-'"$mode"'-window-dark.png"
       pkill -f vscode-linux 2>/dev/null; true' "$code" "$HOME/ext" "$udd" "$flags" "$HOME/ws/a" )
   rm -f "$HOME/.rattle/current"
-  echo "programs started: $(sort -u /tmp/shim-ran 2>/dev/null | tr '\n' ' ')(none if empty)"
+  echo "programs started: $(cat /tmp/shim-ran /tmp/shim-ws-ran 2>/dev/null | sort -u | tr '\n' ' ')(none if empty)"
+  if [ "${2:-}" = ws ]; then [ -e /tmp/shim-ws-ran ] && return 1; return 0; fi
   if [ "$mode" = untrusted ]; then [ -s /tmp/shim-ran ] && return 1; else [ -s /tmp/shim-ran ] || return 1; fi
   return 0
 }
 
-want=("$@"); [ ${#want[@]} = 0 ] && want=(refused:dark refused:light proved:dark proved:light antt-goal:dark antt-goal:light check-error:dark empty:dark loose:dark no-compiler:dark no-json:dark old-package:dark slow:dark dirty:dark format-standin:dark format-none:dark format-real:dark trust:dark)
+want=("$@"); [ ${#want[@]} = 0 ] && want=(refused:dark refused:light proved:dark proved:light antt-goal:dark antt-goal:light check-error:dark empty:dark loose:dark no-compiler:dark no-json:dark old-package:dark slow:dark dirty:dark format-standin:dark format-none:dark format-real:dark trust:dark trust-ws:dark)
 rc=0
 for w in "${want[@]}"; do
   s=${w%%:*}; t=${w##*:}
@@ -112,6 +118,7 @@ for w in "${want[@]}"; do
     format-none) fresh a max-proved;   run $s $t a "$HOME/shim-nofmt" ;;
     format-real) fresh a max-proved;   run $s $t a "$PKG" ;;
     trust)       trust untrusted; trust trusted ;;
+    trust-ws)    trust untrusted ws; trust trusted ws ;;
   esac || rc=1
 done
 exit $rc

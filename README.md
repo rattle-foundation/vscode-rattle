@@ -4,13 +4,11 @@ Open a `.rt` file and it looks like a language: colors for Rattle and for the An
 
 Rattle is a Rust-like language whose contracts are proved. This extension runs the programs of your Rattle package on your machine. It sends nothing anywhere.
 
-![A function whose branches are swapped: the refused goals sit at their line, with the counterexample first](media/shots/refused-dark.png)
+![A goal that is not proved: the counterexample first, then the goal and the facts the compiler gives for it](media/shots/goal.png)
 
-![The same function with its branches right: the status item says proved](media/shots/proved-light.png)
+![Run above fn main, and the program's output in the terminal panel](media/shots/run.png)
 
-![An AnTT file with an open goal: the server shows the goal at the question mark](media/shots/antt-goal-dark.png)
-
-The pictures are real output of a Rattle package of preview 2, in VS Code 1.151 on Linux, with the `.vsix` installed the way you would install it (`code --install-extension`). The first shows `max` with its branches swapped, as the compiler refuses it.
+Both pictures are real: a Rattle package of preview 2 and VS Code 1.151 on Linux, with the `.vsix` installed the way you would install it (`code --install-extension`). The first is `double` with no `requires`, after *Prove the package*: the hover and the Problems panel show the same text. The second is *Run* on a package that proves.
 
 ## Another extension with the same name
 
@@ -20,19 +18,31 @@ saadfikri has published an extension of the same name, `saadfikri.rattle-mac`, i
 
 **Highlighting.** `.rt` files are colored as Rust plus the words of contracts: `requires`, `ensures`, `ghost`, `total_if`, `panics_only_if`, `spec`, `always`, `canceled` and `prove!`. The braces of a clause hold AnTT, and are colored as AnTT. `.antt` files have their own grammar, the one that ships with AnTT. Comments, brackets, indentation and snippets for a contract (`contract`, `requires`, `ensures`, `ghost`, `prove`) and for `proofs/Lib.antt` (`proofs-lib`, `proofs-answer`) are included.
 
-**Errors and open goals.** When you save a `.rt` file, the extension runs `cargo-rattle check`: it reads the code and checks its types, and proves nothing. The command *Rattle: Prove the package* runs `cargo-rattle prove`. Each goal that is not proved appears at its line, with the counterexample first when the compiler names one:
+**Errors and open goals.** When you save a `.rt` file, the extension runs `cargo-rattle check`: it reads the code and checks its types, and proves nothing. The command *Rattle: Prove the package* runs `cargo-rattle prove`. Each goal that is not proved appears at its line, with the counterexample first when the compiler names one, and then the facts that may be used to prove it:
 
 ```
 Counterexample: args.x = 0
 Refused goal `returns` of `double`: ⟦result ≡ x + x + 1⟧ where x = args.x, result = args.x + args.x
+change the statement, or bring in a hypothesis that rules out the values shown
+Known facts:
+  this-call: ThisCall
+  args: { x : ℕ; }
+  requires: ⟦x < 128⟧ where x = args.x
+  ranges: { x : args.x < (2 ^ 8); }
 ```
 
 The quick fix on a goal copies the text that answers it, ready to paste into `proofs/`.
+
+**Run.** *Rattle: Run the package* saves your files, then builds and runs the package with `cargo-rattle run` in a terminal panel of its own. It is the play button in the title bar of a `.rt` editor, and the *Run* link above `fn main`. A run proves nothing, and the compiler says so in the panel.
 
 **The status item** in the status bar says what is true of the package you are looking at:
 
 | Status | Meaning |
 |---|---|
+| not installed | `cargo-rattle` was not found. Click for the install page. |
+| no package | The `.rt` file has no `Rattle.json` in its folder or above it, inside the folder you opened. It is colored and nothing more. |
+| proofs need Linux | Windows only. The Windows package proves nothing, so the item does not say "not proved". Click to check the code and its types. |
+| restricted | The folder is not trusted, so no program runs. Click to manage trust. |
 | not proved | Nothing has been proved yet, or you edited the code since the last proof. A check that passes lands here too: it proves nothing. |
 | proving | `cargo-rattle prove` is running. Click to stop it. |
 | proved | The last proof run went through for every step, and nothing was edited since. |
@@ -42,14 +52,14 @@ The quick fix on a goal copies the text that answers it, ready to paste into `pr
 
 **AnTT.** For `.antt` files the extension starts `antt lsp`: diagnostics, hover, go to definition, semantic colors and formatting, as far as `antt` offers them.
 
-**Format Document.** With preview 2 or later, Format Document on a `.rt` file runs `cargo-rattle fmt --stdin`: all-LF and all-CRLF files keep their line ends, and a file that does not parse, or has mixed line ends, gets a message and is not changed. It never formats on save by itself. To have that, set `"[rattle]": { "editor.formatOnSave": true }` yourself. With a package that has no such command (preview 1 and 2), the extension offers no formatter and says nothing.
+**Format Document.** With preview 2 or later, Format Document on a `.rt` file runs `cargo-rattle fmt --stdin`: all-LF and all-CRLF files keep their line ends, and a file that does not parse, or has mixed line ends, gets a message and is not changed. It never formats on save by itself. To have that, set `"[rattle]": { "editor.formatOnSave": true }` yourself. With a package that has no such command (a Rattle of preview 1 has no `cargo-rattle` at all), the extension offers no formatter and says nothing.
 
 ## Install
 
-This is version 0.1.0 and it is installed by hand:
+This is version 0.2.0. It is not in a marketplace yet: download `rattle-0.2.0.vsix` from the release and install it by hand:
 
 ```console
-code --install-extension rattle-0.1.0.vsix
+code --install-extension rattle-0.2.0.vsix
 ```
 
 You also need Rattle itself: https://rattle-foundation.github.io/install/
@@ -62,7 +72,7 @@ The extension needs `cargo-rattle`, which is in the Rattle package. It looks, in
 2. `~/.rattle/current`,
 3. `PATH`.
 
-An entry of `PATH` that is empty or relative is never used, so a project that you open cannot put a program of its own in front. `antt` is looked for beside `cargo-rattle` first (the Linux package has it there), then at `rattle.anttPath`, `~/.rattle/current` and `PATH`. If no `cargo-rattle` is found, the extension says so once and links to the install page. If no `antt` is found when you open a `.antt` file, it says once, in one sentence, where to get it and that `rattle.anttPath` takes it. On Windows that means `antt-x86_64-windows.zip` of the release.
+An entry of `PATH` that is empty or relative is never used, so a project that you open cannot put a program of its own in front. `antt` is looked for beside `cargo-rattle` first (the Linux package has it there), then at `rattle.anttPath`, `~/.rattle/current` and `PATH`. If no `cargo-rattle` is found, the status bar says *Rattle: not installed*, and every command you run (Check, Prove, Run) says so again, with the buttons *Open the install page* and *Set the path*; a plain save says it once. If no `antt` is found when you open a `.antt` file, it says once, in one sentence, where to get it and that `rattle.anttPath` takes it. On Windows that means `antt-x86_64-windows.zip` of the release.
 
 ## Settings
 
@@ -86,21 +96,24 @@ An entry of `PATH` that is empty or relative is never used, so a project that yo
 
 - **A goal marks its whole line.** The compiler prints a line and no column for a goal. The errors of `check` come with a column.
 - **The counterexample is what the compiler prints**, including names it made up on the way (`if-x-y.value`). The arguments come first.
-- **A `.rt` file that belongs to no package** (no `Rattle.json` above it) is colored and nothing more: no check, no proof, and no message. The same holds for an empty folder.
+- **A `.rt` file that belongs to no package** (no `Rattle.json` above it, inside the folder you opened) is colored and nothing more: no check and no proof. The status item says *no package*, and each command says why it did nothing. Rattle has no mode for a single file. The extension never looks for a package outside the folder you opened.
+- **A hard kill leaves a proof running.** A proof started with *Prove* ends with the window, and ends with *Stop*. If the extension host itself is killed (`kill -9`), the proof, which has its own process group, runs to its end.
+- **A fact that spans several lines** is listed as several facts, because the compiler's JSON splits it there.
 - **`check` has no JSON output**, so its errors are read from the text a person gets. A message that a later compiler words differently may not be found; the Output panel *Rattle* always has the raw text.
 - **`prove` is read as JSON** when your `cargo-rattle` has `--message-format json` (preview 2 has), and as text otherwise. The text path was tested against a stand-in that hides the flag, not against a real older package. A Rattle package of preview 1 has no `cargo-rattle` at all, and the extension says so.
 - **Open goals in a dependency** are shown only where the compiler names a file of your package.
-- **Windows proves nothing, and says so.** The Windows package has no proofs (nothing models Windows): `prove` answers that it is for Linux only, and the extension shows that sentence once, in the status item's tooltip and as a message, instead of calling the code refused. Saving still checks the code and its types, with errors at the right line. `cargo-rattle.exe` needs Python 3.11 or later: if there is none, its own message says where to get it, and the extension shows it. The AnTT server is not in the Windows package; with `antt.exe` from `antt-x86_64-windows.zip` set as `rattle.anttPath` it starts, and an open goal shows at its `?` (tried on Windows 11).
+- **Windows proves nothing, and says so.** The Windows package has no proofs (nothing models Windows): the status item says *proofs need Linux*, `prove` answers that it is for Linux only, and the extension shows that sentence as a message instead of calling the code refused. Saving still checks the code and its types, with errors at the right line. `cargo-rattle.exe` needs Python 3.11 or later: if there is none, its own message says where to get it, and the extension shows it. The AnTT server is not in the Windows package; with `antt.exe` from `antt-x86_64-windows.zip` set as `rattle.anttPath` it starts, and an open goal shows at its `?` (tried on Windows 11).
 - **macOS is untested.** There is no Rattle package for it yet.
 - **The AnTT server** is whatever `antt lsp` offers. Hover, goals at `?` and diagnostics were seen working; go to definition, formatting and semantic colors were not tried.
 - **Loop invariants** (`proofs/Invariants.antt`) have no special help yet.
-- **Not on the marketplace yet.**
+- **Not on a marketplace yet.**
 
 ## Tested
 
-- 47 unit tests (7 of them run only on Windows): the grammar (snapshots of 11 real files, and all 4455 `.rt` and `.antt` files of the repository leave no region open), the reading of the compiler's messages on recorded output (text and JSON), and the search for the compiler.
-- On Windows 11, with the Windows package of preview 2 and the extension from source: the unit tests; finding `cargo-rattle.exe` through the setting, through `%USERPROFILE%\.rattle\current` (a junction) and through `PATH`; a check in a folder with spaces (`ws dir\max proj`) that reports its error at line 14, column 48; the sentence for `prove`; and a stopped process tree (`taskkill /T`) that leaves no process behind. The whole end-to-end run for a Windows package also passed there, and a second run with `antt.exe` from the AnTT zip: the one sentence without the setting, then `antt lsp` starts and the goal shows at line 17, in a folder with spaces. Not run on Windows: the stop of a real `cargo-rattle` run (a proof cannot start there), and a packaged `.vsix` installed into Windows VS Code.
-- An end-to-end run in a real VS Code on a virtual screen, against the Rattle package of preview 2: a package is opened, a check on save finds an error at its line, a refused proof shows its goals and counterexample, a proved one shows `proved`, an edit makes `proved` become `not proved`, and the AnTT server answers. The first minute of a newcomer: an empty folder, a file of no package, no compiler installed, a package without `cargo-rattle`, a `cargo-rattle` without JSON, an unsaved change (the proof command saves first), a proof of more than a minute (a second save during it starts no second proof and ends none; stopping it leaves no process running), and a window that is not trusted starts no program, while the same window trusted does.
+- 60 unit tests (9 of them run only on Windows, with the Windows package): the grammar (snapshots of 11 real files, and all 4455 `.rt` and `.antt` files of the repository leave no region open), the reading of the compiler's messages on recorded output (text and JSON), the text of a goal, and the search for the compiler.
+- Every push runs, on Linux and on Windows, a day of work in a real VS Code against the released Rattle package of preview 2 (checked against its `SHA256SUMS`): a new package in a folder named `hello`, `my proj` and `Übung größe`; a type error and a borrow error at their line and column after saving (one error is counted once); on Linux a wrong contract and an open goal with counterexample and known facts; *Run* ends with status 0; a `.rt` file of no package; no compiler (each command says so); on Linux, a window closed during a proof leaves no process; and a window that is not trusted starts no program, while a `.vscode/settings.json` that names a compiler counts in no window, trusted or not.
+- Format Document with the real `cargo-rattle fmt` of the package (a messy file is formatted, a second run changes nothing, CRLF stays CRLF, a file that does not parse gets a message) on Linux and on Windows.
+- By hand, with the `.vsix` installed into an ordinary VS Code: the two pictures above.
 
 ## License
 

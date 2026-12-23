@@ -17,6 +17,8 @@ interface Api {
   refreshFormatter(): Promise<void>;
   missingMessage(): string | undefined;
   runs(): number;
+  runTaskCount(): number;
+  messages(): string[];
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -59,7 +61,7 @@ const folder = () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? "";
 const setCompiler = (v: string | undefined) => vscode.workspace.getConfiguration("rattle").update("compilerPath", v, vscode.ConfigurationTarget.Global);
 
 async function open(rel: string): Promise<vscode.TextEditor> {
-  const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(folder(), rel)));
+  const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(process.env.WALK_FILE ?? path.join(folder(), rel)));
   return vscode.window.showTextDocument(doc);
 }
 
@@ -451,7 +453,210 @@ async function dirty(): Promise<void> {
   await shot("first-dirty");
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// A day of work: what a person does, and what the person sees. Each step prints one line `WALK|case|step|json`.
+// ---------------------------------------------------------------------------------------------
+
+function rec(c: string, step: string, o: unknown): void {
+  console.log(`WALK|${c}|${step}|${JSON.stringify(o)}`);
+}
+
+function allDiags(): string[] {
+  const out: string[] = [];
+  for (const [uri, ds] of vscode.languages.getDiagnostics()) {
+    for (const d of ds) {
+      if (d.source === "rattle") {
+        const rel = path.relative(folder(), uri.fsPath).replace(/\\/g, "/");
+        out.push(`${rel}:${d.range.start.line + 1}:${d.range.start.character + 1} ${d.severity === 0 ? "error" : "warning"} ${d.message}`);
+      }
+    }
+  }
+  return out;
+}
+
+async function saveAndSettle(ed: vscode.TextEditor, a: Api, f: string): Promise<{ started: boolean; ms: number }> {
+  const before = a.runs();
+  const t0 = Date.now();
+  await ed.document.save();
+  await waitFor("a run", () => a.runs() > before, 6000).catch(() => undefined);
+  const started = a.runs() > before;
+  if (started) {
+    await waitFor("the end of the run", () => !["checking", "proving"].includes(a.state(f)?.phase ?? ""), 90000).catch(() => undefined);
+  }
+  await sleep(700);
+  return { started, ms: Date.now() - t0 };
+}
+
+async function command(c: string, name: string): Promise<string> {
+  try {
+    await vscode.commands.executeCommand(name);
+    return "ok";
+  } catch (e) {
+    return `error: ${String(e).slice(0, 100)}`;
+  }
+}
+
+async function replaceIn(ed: vscode.TextEditor, from: string, to: string): Promise<boolean> {
+  const at = ed.document.getText().indexOf(from);
+  if (at < 0) {
+    return false;
+  }
+  await ed.edit((b) => b.replace(new vscode.Range(ed.document.positionAt(at), ed.document.positionAt(at + from.length)), to));
+  return true;
+}
+
+async function walkCase(c: string): Promise<void> {
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG === "" ? undefined : process.env.RATTLE_PKG);
+  const f = folder();
+  const snap = async (step: string, extra: Record<string, unknown> = {}) => {
+    rec(c, step, { status: a.statusText(), state: a.state(f)?.phase, note: a.state(f)?.note, diags: allDiags(), messages: a.messages(), tasks: (a as unknown as { runTaskCount?: () => number }).runTaskCount?.(), ...extra });
+    await shot(`walk-${c}-${step}`, true);
+  };
+  const pkgFile = c === "single" ? "loose.rt" : "src/main.rt";
+  const ed = await open(pkgFile);
+  await sleep(1500);
+  await snap("opened");
+  if (c === "new" || c === "nocompiler" || c === "single") {
+    await ed.edit((b) => b.insert(new vscode.Position(0, 0), "// edit\n"));
+    const r = await saveAndSettle(ed, a, f);
+    await snap("saved-unchanged", r);
+  }
+  if (c === "type") {
+    await replaceIn(ed, "    x + x\n}", "    let n: u8 = true;\n    x + x\n}");
+    await snap("saved-type-error", await saveAndSettle(ed, a, f));
+  }
+  if (c === "borrow") {
+    await replaceIn(ed, "    x + x\n}", "    let v = vec![1u8];\n    let w = v;\n    let z = v;\n    x + x\n}");
+    await snap("saved-borrow-error", await saveAndSettle(ed, a, f));
+  }
+  if (c === "contract") {
+    await replaceIn(ed, "result ≡ x + x }", "result ≡ x + x + 1 }");
+    await snap("saved-wrong-contract", await saveAndSettle(ed, a, f));
+    rec(c, "prove-command", { r: await command(c, "rattle.prove") });
+    await waitFor("end", () => !["checking", "proving"].includes(a.state(f)?.phase ?? ""), 90000).catch(() => undefined);
+    await sleep(800);
+    await snap("proved-wrong-contract");
+    rec(c, "diag-full", { d: vscode.languages.getDiagnostics(ed.document.uri).filter((d) => d.source === "rattle").map((d) => d.message) });
+  }
+  if (c === "goal") {
+    await replaceIn(ed, "    requires { x < 128 }\n", "");
+    await snap("saved-no-requires", await saveAndSettle(ed, a, f));
+    rec(c, "prove-command", { r: await command(c, "rattle.prove") });
+    await waitFor("end", () => !["checking", "proving"].includes(a.state(f)?.phase ?? ""), 90000).catch(() => undefined);
+    await sleep(800);
+    await snap("proved-open-goal");
+    const d = vscode.languages.getDiagnostics(ed.document.uri).filter((x) => x.source === "rattle");
+    rec(c, "diag-full", { d: d.map((x) => x.message), related: d.map((x) => (x.relatedInformation ?? []).map((r) => r.message)) });
+    await vscode.window.showTextDocument(ed.document, { selection: new vscode.Range(7, 4, 7, 4) });
+    await vscode.commands.executeCommand("workbench.actions.view.problems");
+    await sleep(500);
+    await vscode.commands.executeCommand("editor.action.showHover");
+    await sleep(1500);
+    await shot("walk-goal-hover", true);
+  }
+  if (c === "single" || c === "nocompiler" || c === "new") {
+    rec(c, "check-command", { r: await command(c, "rattle.check") });
+    await sleep(1500);
+    await snap("after-check-command");
+    rec(c, "prove-command", { r: await command(c, "rattle.prove") });
+    await waitFor("end", () => !["checking", "proving"].includes(a.state(f)?.phase ?? ""), 90000).catch(() => undefined);
+    await sleep(1200);
+    await snap("after-prove-command");
+    rec(c, "prove-again", { r: await command(c, "rattle.prove") });
+    await sleep(1500);
+    await snap("after-prove-command-2");
+  }
+  // Run
+  if (c === "new") {
+    let exit: number | undefined;
+    const sub = vscode.tasks.onDidEndTaskProcess((e) => {
+      if (e.execution.task.source === "Rattle") {
+        exit = e.exitCode;
+      }
+    });
+    rec(c, "run-command", { r: await command(c, "rattle.run") });
+    await waitFor("the program to end", () => exit !== undefined, 60000).catch(() => undefined);
+    sub.dispose();
+    await sleep(1000);
+    await snap("after-run-command", { exit });
+    assert.equal(exit, 0, "Run: the program of the package ran and ended with status 0");
+    assert.equal(a.runTaskCount(), 1);
+    if (process.platform !== "win32") {
+      assert.equal(a.state(f)?.phase, "proved");
+    }
+  }
+  // What the person must be able to see, by case
+  const msgs = a.messages();
+  const diags = vscode.languages.getDiagnostics(ed.document.uri).filter((x) => x.source === "rattle");
+  if (c === "new") {
+    assert.match(a.statusText(), process.platform === "win32" ? /proofs need Linux/ : /proved/, a.statusText());
+  }
+  if (c === "type") {
+    assert.equal(diags.length, 1);
+    assert.deepEqual([diags[0].range.start.line + 1, diags[0].range.start.character + 1], [8, 17]);
+    assert.match(diags[0].message, /expected `u8`, found `bool`/);
+    assert.match(a.statusText(), /refused \(1\)/, "one error is counted once");
+  }
+  if (c === "borrow") {
+    assert.equal(diags.length, 1);
+    assert.equal(diags[0].range.start.line + 1, 10);
+    assert.match(diags[0].message, /moved/);
+  }
+  if ((c === "contract" || c === "goal") && process.platform !== "win32") {
+    assert.equal(diags.length, 1);
+    assert.match(diags[0].message, /^Counterexample: args\.x = \d+\nRefused goal/);
+    assert.match(diags[0].message, /\nKnown facts:\n {2}this-call: ThisCall\n {2}args: /);
+  }
+  if (c === "single") {
+    assert.match(a.statusText(), /no package/);
+    assert.equal(msgs.length, 3, "each of the three commands says why it did nothing: " + JSON.stringify(msgs));
+    assert.ok(msgs.every((m) => /^loose\.rt is not in a Rattle package/.test(m)));
+  }
+  if (c === "nocompiler") {
+    assert.match(a.statusText(), /not installed/);
+    assert.equal(msgs.length, 4, "the save said it once, and each of the three commands said it again: " + JSON.stringify(msgs));
+    assert.equal(a.runs(), 0);
+  }
+}
+
+async function walkTrust(): Promise<void> {
+  const a = await api();
+  const cfg = vscode.workspace.getConfiguration("rattle");
+  const ins = cfg.inspect<string>("compilerPath");
+  rec("trust", "setting", { trusted: vscode.workspace.isTrusted, workspaceValue: ins?.workspaceValue, workspaceFolderValue: ins?.workspaceFolderValue, effective: cfg.get("compilerPath") });
+  const ed = await open("src/main.rt");
+  await ed.edit((b) => b.insert(new vscode.Position(0, 0), "// edit\n"));
+  await ed.document.save();
+  await sleep(4000);
+  await vscode.commands.executeCommand("rattle.prove").then(undefined, () => undefined);
+  await sleep(3000);
+  rec("trust", "after", { runs: a.runs(), messages: a.messages(), marker: fs.existsSync("/tmp/shim-ran") ? fs.readFileSync("/tmp/shim-ran", "utf8") : "" });
+}
+
+async function walkClose(): Promise<void> {
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  void vscode.commands.executeCommand("rattle.prove");
+  await waitFor("proving", () => a.state(folder())?.phase === "proving", 15000);
+  await waitFor("the slow process", async () => (await count("sleep 70")) === 1, 10000);
+  rec("close", "before-close", { slow: await count("sleep 70") });
+  void vscode.commands.executeCommand("workbench.action.closeWindow");
+  await sleep(20000);
+}
+
 const suites: Record<string, () => Promise<void>> = {
+  "walk-new": () => walkCase("new"),
+  "walk-type": () => walkCase("type"),
+  "walk-borrow": () => walkCase("borrow"),
+  "walk-contract": () => walkCase("contract"),
+  "walk-goal": () => walkCase("goal"),
+  "walk-single": () => walkCase("single"),
+  "walk-nocompiler": () => walkCase("nocompiler"),
+  "walk-trust": walkTrust,
+  "walk-close": walkClose,
+
   refused: () => pictures("refused"),
   proved: () => pictures("proved"),
   "antt-goal": anttGoal,
