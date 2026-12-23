@@ -1,0 +1,50 @@
+win-vm: 1 files sent, 0 removed, 2.6 s
+usage: cargo rattle [-h] [--version]
+                    {pack,add,remove,status,proof-status,metadata,tree,lock,vendor,publish,yank,unyank,test,bench,fuzz,update,search,install,uninstall,new,init,build,run,check,prove,clean,toolchain}
+                    ...
+
+cargo rattle � Rattle's package manager: the command half.
+
+positional arguments:
+  {pack,add,remove,status,proof-status,metadata,tree,lock,vendor,publish,yank,unyank,test,bench,fuzz,update,search,install,uninstall,new,init,build,run,check,prove,clean,toolchain}
+    pack                make NAME-VERSION.zip from a folder; print its sha256
+    add                 add a dependency, from an archive URL, by its name in
+                        the index, or from a folder
+    remove              remove dependencies from Rattle.json
+    status              list what each function of the package stands on
+    proof-status        render the verdict table (what proved what)
+    metadata            print the package and its dependencies as JSON
+    tree                print the dependency graph
+    lock                write Rattle.lock.json, or with --locked check that it
+                        is current
+    vendor              copy the source of every dependency into the repo
+    publish             check a package against the index's rules and print
+                        its entry
+    yank                yank a version: the entry for the index
+    unyank              take the yank of a version back
+    test                run the tests of the crates in this Bazel module
+    bench               time the programs in benches/, as `cargo bench` and
+                        criterion do
+    fuzz                feed the fuzz targets generated inputs, as `cargo
+                        fuzz` does
+    update              take newer versions of the packages, within their
+                        bounds
+    search              search the package index by name and description
+    install             build a program of a Bazel module and install it
+    uninstall           remove programs that `install` put in ROOT/bin
+    new                 make a new package in a new folder
+    init                make a package in the folder you are in
+    build               build the package and its dependencies, with no proofs
+    run                 build a program and run it
+    check               read the package and check its types, and make no
+                        program
+    prove               prove the package: its contracts, with the compiler
+                        package's proof kit
+    clean               remove the target folder
+    toolchain           install, link, list and choose compilers, as rustup
+                        does
+
+options:
+  -h, --help            show this help message and exit
+  --version             show program's version number and exit
+[exit 0]

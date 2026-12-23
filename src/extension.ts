@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { LanguageClient, LanguageClientOptions, ServerOptions, TransportKind } from "vscode-languageclient/node";
+import { interpretFormat, listsFmt } from "./fmt";
 import { Command, Env, INSTALL_URL, locateAntt, locateCargoRattle } from "./locate";
 import {
   Goal,
@@ -15,7 +16,7 @@ import {
   parseJsonLine,
   tacticReason,
 } from "./messages";
-import { Running, capture, run } from "./runner";
+import { Running, capture, filter, run } from "./runner";
 
 type Phase = "unproved" | "checking" | "proving" | "proved" | "refused";
 
@@ -35,6 +36,10 @@ export interface Api {
   anttRunning(): boolean;
   /** The sentence that was shown because no antt was found, if any */
   anttMissingMessage(): string | undefined;
+  /** For the tests: is Format Document offered for .rt files, and the last message of the formatter */
+  formatterOffered(): boolean;
+  formatMessage(): string | undefined;
+  refreshFormatter(): Promise<void>;
   /** The sentence that was shown because no compiler was found, if any */
   missingMessage(): string | undefined;
   runs(): number;
@@ -470,6 +475,63 @@ function startAntt(context: vscode.ExtensionContext): Promise<void> {
   return anttQueue;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Format Document: `cargo-rattle fmt --stdin`
+// ---------------------------------------------------------------------------------------------
+
+let formatter: vscode.Disposable | undefined;
+let formatMessageShown: string | undefined;
+let formatTried = 0;
+
+/** Offer the formatter for .rt files when cargo-rattle has the command, and say nothing when it has not */
+async function refreshFormatter(): Promise<void> {
+  const myTurn = ++formatTried;
+  formatter?.dispose();
+  formatter = undefined;
+  if (!trusted() || !config().get<boolean>("format.enable", true)) {
+    return;
+  }
+  const r = locateCargoRattle(env(), config().get<string>("compilerPath", ""));
+  if (!("found" in r)) {
+    return;
+  }
+  const help = await capture(r.found, ["--help"], os.tmpdir());
+  if (myTurn !== formatTried || help.exitStatus !== 0 || !listsFmt(help.text)) {
+    return;
+  }
+  formatter = vscode.languages.registerDocumentFormattingEditProvider({ language: "rattle", scheme: "file" }, {
+    async provideDocumentFormattingEdits(doc, _options, token) {
+      return formatDocument(doc, token);
+    },
+  });
+}
+
+async function formatDocument(doc: vscode.TextDocument, token: vscode.CancellationToken): Promise<vscode.TextEdit[]> {
+  if (!trusted()) {
+    return [];
+  }
+  const r = locateCargoRattle(env(), config().get<string>("compilerPath", ""));
+  if (!("found" in r)) {
+    return [];
+  }
+  const cwd = packageFolder(doc.uri.fsPath) ?? path.dirname(doc.uri.fsPath);
+  const input = doc.getText(); // with the line ends of the document: cargo-rattle keeps all-LF and all-CRLF
+  const result = await filter(r.found, ["fmt", "--stdin"], cwd, Buffer.from(input, "utf8"), 30000, (stop) => token.onCancellationRequested(stop));
+  const f = interpretFormat(result, input);
+  if (f.kind === "stopped" || f.kind === "same") {
+    return [];
+  }
+  if (f.kind === "error") {
+    out.appendLine(`Format: ${f.message}`);
+    formatMessageShown = f.message;
+    void vscode.window.showWarningMessage(`Rattle: ${f.message}`);
+    return [];
+  }
+  formatMessageShown = undefined;
+  const all = new vscode.Range(doc.positionAt(0), doc.positionAt(input.length));
+  return [vscode.TextEdit.replace(all, f.text)];
+}
+
 const ANTT_MISSING =
   process.platform === "win32"
     ? `antt was not found, so .antt files get colors only. The Windows package of Rattle has none: take antt-x86_64-windows.zip from the same release (${INSTALL_URL}), unpack it, and put the path of antt.exe in the setting rattle.anttPath.`
@@ -604,13 +666,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
         jsonSupport = new Map();
         warnedMissing = false;
         void startAntt(context);
+        void refreshFormatter();
       }
     }),
-    vscode.workspace.onDidGrantWorkspaceTrust(() => void startAntt(context)),
+    vscode.workspace.onDidGrantWorkspaceTrust(() => {
+      void startAntt(context);
+      void refreshFormatter();
+    }),
+    { dispose: () => formatter?.dispose() },
   );
 
   renderStatus();
   void startAntt(context);
+  void refreshFormatter();
 
   return {
     state: (f) => states.get(f),
@@ -619,6 +687,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     statusText: () => status.text,
     anttRunning: () => client !== undefined,
     anttMissingMessage: () => anttMissingShown,
+    formatterOffered: () => formatter !== undefined,
+    formatMessage: () => formatMessageShown,
+    refreshFormatter,
     missingMessage: () => missingShown,
     runs: () => runCount,
   };

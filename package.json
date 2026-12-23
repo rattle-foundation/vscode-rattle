@@ -180,6 +180,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Start `antt lsp` for `.antt` files when `antt` is found."
+        },
+        "rattle.format.enable": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Offer `cargo-rattle fmt` as the formatter for `.rt` files, when the Rattle package has that command. It never formats on save by itself: turn on `editor.formatOnSave` for `[rattle]` if you want that."
         }
       }
     }

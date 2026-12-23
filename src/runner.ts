@@ -2,6 +2,7 @@
 
 import { spawn, ChildProcess } from "node:child_process";
 import { Command } from "./locate";
+import type { FilterResult } from "./fmt";
 
 export interface RunResult {
   exitStatus: number | null;
@@ -108,4 +109,63 @@ export async function capture(cmd: Command, args: string[], cwd: string): Promis
     (l) => (text += l + "\n"),
   ).done;
   return { text, exitStatus: r.exitStatus };
+}
+
+/**
+ * A program that reads standard input and answers on standard output, as a filter: the text goes in as bytes and the answer comes
+ * back as bytes, so that no line end is turned and no character is cut at a chunk border. Stops after `timeoutMs`, or when `cancel`
+ * fires; the whole process tree ends then.
+ */
+export function filter(
+  cmd: Command,
+  args: string[],
+  cwd: string,
+  input: Buffer,
+  timeoutMs: number,
+  onCancel?: (stop: () => void) => void,
+): Promise<FilterResult> {
+  return new Promise<FilterResult>((resolve) => {
+    let child: ChildProcess;
+    let stopped = false;
+    let timedOut = false;
+    const chunks: Buffer[] = [];
+    let stderr = "";
+    try {
+      child = spawn(cmd.exe, [...cmd.prefix, ...args], {
+        cwd,
+        shell: false,
+        windowsHide: true,
+        detached: process.platform !== "win32",
+        stdio: ["pipe", "pipe", "pipe"],
+        env: { ...process.env, NO_COLOR: "1", PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" },
+      });
+    } catch (e) {
+      resolve({ exitStatus: null, stdout: Buffer.alloc(0), stderr: "", failure: String(e), stopped: false, timedOut: false });
+      return;
+    }
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killTree(child);
+    }, timeoutMs);
+    onCancel?.(() => {
+      stopped = true;
+      killTree(child);
+    });
+    child.stdout!.on("data", (d: Buffer) => chunks.push(d));
+    child.stderr!.setEncoding("utf8");
+    child.stderr!.on("data", (d: string) => {
+      if (stderr.length < 1 << 20) {
+        stderr += d;
+      }
+    });
+    child.stdin!.on("error", () => undefined); // the program ended before it read everything: its exit status says why
+    child.stdin!.end(input);
+    child.on("error", (e) =>
+      resolve({ exitStatus: null, stdout: Buffer.alloc(0), stderr, failure: e.message, stopped, timedOut }),
+    );
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ exitStatus: code, stdout: Buffer.concat(chunks), stderr, stopped, timedOut });
+    });
+  });
 }

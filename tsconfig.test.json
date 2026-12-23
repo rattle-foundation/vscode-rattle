@@ -1,4 +1,4 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["src/messages.ts", "src/locate.ts", "src/runner.ts", "test/**/*.ts"]
+  "include": ["src/messages.ts", "src/locate.ts", "src/runner.ts", "src/fmt.ts", "test/**/*.ts"]
 }
