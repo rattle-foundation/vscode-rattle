@@ -8,7 +8,8 @@ import { runTests } from "@vscode/test-electron";
 
 async function main(): Promise<void> {
   const [suite, workspace, theme] = process.argv.slice(2);
-  const project = path.resolve(__dirname, "..", "..", "..");
+  // RATTLE_EXT_DIR: an extension that `code --install-extension` unpacked, so that the package itself is what runs
+  const project = process.env.RATTLE_EXT_DIR ?? path.resolve(__dirname, "..", "..", "..");
   const udd = fs.mkdtempSync(path.join(os.tmpdir(), "vsc-udd-"));
   fs.mkdirSync(path.join(udd, "User"), { recursive: true });
   const settings: Record<string, unknown> = {

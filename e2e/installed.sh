@@ -3,7 +3,7 @@
 # Usage: installed.sh THEME   (in the container; ~/rattle-0.1.0.vsix and ~/ext/.vscode-test hold the package and the VS Code)
 set -u
 THEME=${1:-dark}
-PKG=/pkg/rattle-x86_64-linux
+PKG=${RATTLE_PKG_DIR:-/pkg/rattle-x86_64-linux}
 CODE=$(ls -d "$HOME"/ext/.vscode-test/vscode-linux-x64-*/bin/code)
 BASE=$HOME/inst; rm -rf "$BASE"; mkdir -p "$BASE/ext" "$BASE/udd/User" "$BASE/ws" "$HOME/shots"
 mkdir -p "$HOME/.rattle"; rm -f "$HOME/.rattle/current"; ln -s "$PKG" "$HOME/.rattle/current"   # where the installer puts the compiler

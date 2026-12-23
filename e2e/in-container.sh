@@ -2,7 +2,7 @@
 # Runs inside the container (user u1). ~/ext holds the extension folder; /pkg/rattle-x86_64-linux is the unpacked Rattle package.
 # Usage: in-container.sh [SUITE:THEME ...]   (default: all)
 set -u
-PKG=/pkg/rattle-x86_64-linux
+PKG=${RATTLE_PKG_DIR:-/pkg/rattle-x86_64-linux}
 export SHOTS=$HOME/shots
 mkdir -p "$SHOTS" "$HOME/ws"
 cd "$HOME/ext"

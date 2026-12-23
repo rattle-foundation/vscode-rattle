@@ -183,6 +183,34 @@ async function windowsAntt(): Promise<void> {
   assert.ok(d.some((x) => x.range.start.line === 16), "a diagnostic at the line of the ?");
 }
 
+// Windows: a new .antt file made in the editor has LF ends (the preset of the package), and antt takes it.
+async function windowsNewAntt(): Promise<void> {
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  await vscode.workspace.getConfiguration("rattle").update("anttPath", process.env.RATTLE_ANTT, vscode.ConfigurationTarget.Global);
+  await vscode.commands.executeCommand("rattle.restartAntt");
+  await waitFor("antt lsp", () => a.anttRunning(), 30000);
+  const lib = fs.readFileSync(path.join(folder(), "src", "Lib.antt"), "utf8").replace(/\r\n/g, "\n");
+  const uri = vscode.Uri.file(path.join(folder(), "src", "New.antt"));
+  const edit = new vscode.WorkspaceEdit();
+  edit.createFile(uri, { ignoreIfExists: true });
+  edit.insert(uri, new vscode.Position(0, 0), lib);
+  assert.equal(await vscode.workspace.applyEdit(edit), true);
+  const doc = await vscode.workspace.openTextDocument(uri);
+  console.log("eol of the new file: " + (doc.eol === vscode.EndOfLine.LF ? "LF" : "CRLF"));
+  assert.equal(doc.eol, vscode.EndOfLine.LF);
+  await doc.save();
+  const bytes = fs.readFileSync(uri.fsPath);
+  assert.equal(bytes.includes(13), false, "no carriage return on disk");
+  await vscode.window.showTextDocument(doc);
+  await waitFor("a diagnostic from antt", () => vscode.languages.getDiagnostics(uri).length > 0, 60000);
+  const d = vscode.languages.getDiagnostics(uri);
+  console.log("antt diagnostics: " + JSON.stringify(d.map((x) => [x.severity, x.range.start.line + 1, x.message.slice(0, 300)])));
+  assert.equal(d.some((x) => /carriage return/.test(x.message)), false);
+  // antt has read the file (a file with CR ends is refused before anything else): what it asks for is only the `mod New` line that makes it a module
+  assert.ok(d.some((x) => /no `mod` line names this file/.test(x.message)), "antt took the file and asks for its mod line");
+}
+
 async function anttGoal(): Promise<void> {
   const ed = await open("src/Lib.antt");
   assert.equal(ed.document.languageId, "antt");
@@ -339,6 +367,7 @@ const suites: Record<string, () => Promise<void>> = {
   "antt-goal": anttGoal,
   win: windows,
   "win-antt": windowsAntt,
+  "win-lf": windowsNewAntt,
   "check-error": checkError,
   empty: emptyFolder,
   loose,
