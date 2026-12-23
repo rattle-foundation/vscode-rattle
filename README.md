@@ -4,13 +4,7 @@ Open a `.rt` file and it looks like a language: colors for Rattle and for the An
 
 Rattle is a Rust-like language whose contracts are proved. This extension runs the programs of your Rattle package on your machine. The extension itself sends nothing anywhere.
 
-**Open only folders you trust.** In a folder that you trust, saving a `.rt` file runs `cargo-rattle check`, which downloads the https dependencies that the folder's `Rattle.json` names (checked against the hash in it), and *Prove* of preview 3 can build and run a function of the package to show you the numbers that break a goal. A folder that is not trusted starts nothing.
-
-![A goal that is not proved: the numbers that break it first, then the goal and the facts the compiler gives for it](media/shots/goal.png)
-
-![Run above fn main, and the program's output in the terminal panel](media/shots/run.png)
-
-Both pictures are real: a Rattle package of preview 3 and VS Code 1.151 on Linux, with the `.vsix` installed the way you would install it (`code --install-extension`). The first is `double` with no `requires`, after *Prove the package*: the Problems panel shows what the hover shows. The second is *Run* on a package that proves.
+**Open only folders you trust.** In a folder that you trust, a package can make `cargo-rattle` download an https dependency that its `Rattle.json` names (the hash in it is checked). A save never does: it runs `check` and `prove` with `--offline`, and says so when a dependency is missing; the commands *Check* and *Prove* in the palette may download. Nothing else of the package runs by itself: `check` and `prove` read the code, and a program starts only with *Run* (or `prove --run-values` in a terminal). A folder that is not trusted starts nothing.
 
 ## Another extension with the same name
 

@@ -702,7 +702,23 @@ async function walkLeft(): Promise<void> {
   rec("close-real", "after", { running: await ps() });
 }
 
+async function walkOffline(): Promise<void> {
+  // Rattle.json names a package by an https address that nobody can reach: a save must not try to download it
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  const ed = await open("src/main.rt");
+  await ed.edit((b) => b.insert(new vscode.Position(0, 0), "// edit\n"));
+  await ed.document.save();
+  await waitFor("the sentence", () => a.messages().some((m) => /A save never downloads/.test(m)), 30000);
+  const said = a.messages().filter((m) => /never downloads/.test(m));
+  rec("offline", "save", { said, status: a.statusText() });
+  assert.ok(said.every((m) => /--offline allows no download of https:\/\/example\.invalid\//.test(m)), JSON.stringify(said));
+  // the command that you ask for is allowed to download: here it tries, and the network is not there
+  await a.check(folder());
+}
+
 const suites: Record<string, () => Promise<void>> = {
+  "walk-offline": walkOffline,
   "walk-close-real": walkCloseReal,
   "walk-left": walkLeft,
   "walk-hostile": walkHostile,

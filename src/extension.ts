@@ -64,7 +64,7 @@ let runCount = 0;
 let runTasks = 0;
 const shown: string[] = [];
 const latest = new Map<string, number>();
-let jsonSupport = new Map<string, boolean>();
+let jsonSupport = new Map<string, { json: boolean; offline: boolean }>();
 /** Most diagnostics one run puts into the editor, and most lines of one run that are kept. A package must not be able to flood the window. */
 const MAX_DIAGNOSTICS = 500;
 const MAX_KEPT_LINES = 20000;
@@ -408,15 +408,15 @@ class AnswerActions implements vscode.CodeActionProvider {
 // Runs
 // ---------------------------------------------------------------------------------------------
 
-/** Does this cargo-rattle print JSON for `prove` (preview 2 and later) or for `check` (preview 3)? Asked once per program and command. */
-async function supportsJson(cmd: Command, sub: "check" | "prove", cwd: string): Promise<boolean> {
+/** What this cargo-rattle offers for `check` or `prove`: JSON (`prove` of preview 2 and later, `check` of preview 3) and `--offline`. Asked once per program and command. */
+async function offers(cmd: Command, sub: "check" | "prove", cwd: string): Promise<{ json: boolean; offline: boolean }> {
   const key = `${cmd.file}|${sub}`;
   const known = jsonSupport.get(key);
   if (known !== undefined) {
     return known;
   }
   const r = await capture(cmd, [sub, "--help"], cwd);
-  const yes = r.exitStatus === 0 && r.text.includes("--message-format");
+  const yes = { json: r.exitStatus === 0 && r.text.includes("--message-format"), offline: r.exitStatus === 0 && r.text.includes("--offline") };
   jsonSupport.set(key, yes);
   return yes;
 }
@@ -443,11 +443,13 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
   latest.set(folder, mine);
   const previous = states.get(folder);
   setState(folder, { phase: mode === "prove" ? "proving" : "checking", goals: 0, errors: 0 });
-  const json = await supportsJson(cmd, mode, folder);
+  const { json, offline } = await offers(cmd, mode, folder);
   if (latest.get(folder) !== mine) {
     return;
   }
-  const args = json ? [mode, "--message-format", "json"] : [mode];
+  // A save must not make cargo-rattle open a connection: a folder that names a dependency by https would send a request to an
+  // address of its choice each time you save. A command that you ask for may download (it says so in the message that follows).
+  const args = [mode, ...(json ? ["--message-format", "json"] : []), ...(!explicit && offline ? ["--offline"] : [])];
   out.appendLine(`$ ${[path.basename(cmd.file), ...args].join(" ")}   (in ${folder})`);
 
   const items: Item[] = [];
@@ -558,6 +560,9 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
     cannot = text.find((l) => /^cargo[ -]rattle: /.test(l))?.replace(/^cargo[ -]rattle: /, "");
   }
   if (cannot) {
+    if (/--offline allows no download/.test(cannot)) {
+      cannot = cannot.replace(/[.\s]*$/, ".") + " A save never downloads. Run \"Rattle: Check the package\" from the command palette (it may download the dependency), or `cargo rattle vendor` in a terminal.";
+    }
     setState(folder, { phase: "unproved", goals: 0, errors: 0, note: plain(cannot) });
     tell(cannot, explicit);
     return;

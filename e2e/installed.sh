@@ -10,7 +10,7 @@ mkdir -p "$HOME/.rattle"; rm -f "$HOME/.rattle/current"; ln -s "$PKG" "$HOME/.ra
 timeout 120 "$CODE" --no-sandbox --extensions-dir "$BASE/ext" --user-data-dir "$BASE/udd" --install-extension "$HOME/rattle-0.2.0.vsix" 2>&1 | grep -v -E "dbus|Fontconfig" | tail -3
 cat > "$BASE/udd/User/settings.json" <<JSON
 {"workbench.colorTheme": "$([ "$THEME" = light ] && echo 'Default Light Modern' || echo 'Default Dark Modern')", "workbench.startupEditor": "none", "update.mode": "none",
- "telemetry.telemetryLevel": "off", "editor.minimap.enabled": false, "editor.fontSize": 15, "chat.disableAIFeatures": true,
+ "telemetry.telemetryLevel": "off", "editor.minimap.enabled": false, "editor.fontSize": 15, "terminal.integrated.fontSize": 11, "chat.disableAIFeatures": true,
  "workbench.secondarySideBar.defaultVisibility": "hidden", "security.workspace.trust.enabled": false, "window.title": "\${rootName}",
  "workbench.tips.enabled": false, "extensions.autoUpdate": false}
 JSON
@@ -32,6 +32,6 @@ session() { # NAME FOLDER FILE STEPS...
     pkill -f vscode-linux 2>/dev/null; true' "$CODE" "$BASE" "$folder" "$file"
 }
 echo "== refused"
-session refused "$BASE/ws/refused/double" "$BASE/ws/refused/double/src/main.rt" 'xdotool mousemove 1500 700 click 1; sleep 1; palette "Rattle: Prove the package"; sleep 25; xdotool key ctrl+shift+m; sleep 3; xdotool mousemove '"${HOVER:-960 440}"'; sleep 3; shot refused'
+session refused "$BASE/ws/refused/double" "$BASE/ws/refused/double/src/main.rt" 'xdotool mousemove 1500 700 click 1; sleep 1; palette "Rattle: Prove the package"; sleep 70; xdotool key ctrl+shift+m; sleep 3; xdotool mousemove '"${HOVER:-960 440}"'; sleep 3; shot refused'
 echo "== run"
 session run "$BASE/ws/proved/max" "$BASE/ws/proved/max/src/main.rt" 'xdotool mousemove 1500 700 click 1; sleep 1; palette "Rattle: Run the package"; sleep 25; shot run'
