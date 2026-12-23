@@ -146,6 +146,11 @@
         }
       ]
     },
+    "configurationDefaults": {
+      "[antt]": {
+        "files.eol": "\n"
+      }
+    },
     "configuration": {
       "title": "Rattle",
       "properties": {
