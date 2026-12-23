@@ -1,5 +1,5 @@
 # A day of work on Windows: folders with a space and an umlaut, the real Windows package. Records `WALK|...` lines; a failed assert fails the case.
-# Usage: walk.ps1 CASE...   (new new-space new-umlaut type borrow single nocompiler format)
+# Usage: walk.ps1 CASE...   (new new-space new-umlaut type borrow single nocompiler format hostile)
 $ErrorActionPreference = "Continue"
 if (-not $env:CI) { $env:PATH = "C:\rattle\tools\node;C:\Windows\System32;C:\Windows;C:\Windows\System32\WindowsPowerShell\v1.0" }
 # CI sets RATTLE_WIN_PKG (the unpacked package) and runs this in the checkout; the test machine uses its own folders
@@ -40,6 +40,7 @@ foreach ($c in $args) {
     "borrow"     { NewPkg "hello" "hello"; Go "walk-borrow" "$root\hello" $pkg }
     "single"     { Remove-Item -Recurse -Force "$root\loose" -ErrorAction SilentlyContinue; New-Item -ItemType Directory -Force "$root\loose" | Out-Null; [IO.File]::WriteAllText("$root\loose\loose.rt", "fn main() {}`n"); Go "walk-single" "$root\loose" $pkg }
     "format"     { NewPkg "my proj" "myproj"; Go "format-real" "$root\my proj" $pkg }
+    "hostile"    { NewPkg "hello" "hello"; if (-not (Test-Path "$work\e2e\shims\hostile\python")) { Copy-Item -Recurse "$pkg\python" "$work\e2e\shims\hostile\python" }; Go "walk-hostile" "$root\hello" "$work\e2e\shims\hostile" }
     "nocompiler" { NewPkg "hello" "hello"; Go "walk-nocompiler" "$root\hello" "" }
   }
   if ($out -notmatch "e2e [a-z-]+ \(dark\): ok") { $failed = $true }

@@ -2,13 +2,15 @@
 
 Open a `.rt` file and it looks like a language: colors for Rattle and for the AnTT inside its contracts, errors and open proof goals at their lines, and the AnTT language server for `.antt` files.
 
-Rattle is a Rust-like language whose contracts are proved. This extension runs the programs of your Rattle package on your machine. It sends nothing anywhere.
+Rattle is a Rust-like language whose contracts are proved. This extension runs the programs of your Rattle package on your machine. The extension itself sends nothing anywhere.
 
-![A goal that is not proved: the counterexample first, then the goal and the facts the compiler gives for it](media/shots/goal.png)
+**Open only folders you trust.** In a folder that you trust, saving a `.rt` file runs `cargo-rattle check`, which downloads the https dependencies that the folder's `Rattle.json` names (checked against the hash in it), and *Prove* of preview 3 can build and run a function of the package to show you the numbers that break a goal. A folder that is not trusted starts nothing.
+
+![A goal that is not proved: the numbers that break it first, then the goal and the facts the compiler gives for it](media/shots/goal.png)
 
 ![Run above fn main, and the program's output in the terminal panel](media/shots/run.png)
 
-Both pictures are real: a Rattle package of preview 2 and VS Code 1.151 on Linux, with the `.vsix` installed the way you would install it (`code --install-extension`). The first is `double` with no `requires`, after *Prove the package*: the hover and the Problems panel show the same text. The second is *Run* on a package that proves.
+Both pictures are real: a Rattle package of preview 3 and VS Code 1.151 on Linux, with the `.vsix` installed the way you would install it (`code --install-extension`). The first is `double` with no `requires`, after *Prove the package*: the Problems panel shows what the hover shows. The second is *Run* on a package that proves.
 
 ## Another extension with the same name
 
@@ -18,12 +20,12 @@ saadfikri has published an extension of the same name, `saadfikri.rattle-mac`, i
 
 **Highlighting.** `.rt` files are colored as Rust plus the words of contracts: `requires`, `ensures`, `ghost`, `total_if`, `panics_only_if`, `spec`, `always`, `canceled` and `prove!`. The braces of a clause hold AnTT, and are colored as AnTT. `.antt` files have their own grammar, the one that ships with AnTT. Comments, brackets, indentation and snippets for a contract (`contract`, `requires`, `ensures`, `ghost`, `prove`) and for `proofs/Lib.antt` (`proofs-lib`, `proofs-answer`) are included.
 
-**Errors and open goals.** When you save a `.rt` file, the extension runs `cargo-rattle check`: it reads the code and checks its types, and proves nothing. The command *Rattle: Prove the package* runs `cargo-rattle prove`. Each goal that is not proved appears at its line, with the counterexample first when the compiler names one, and then the facts that may be used to prove it:
+**Errors and open goals.** When you save a `.rt` file, the extension runs `cargo-rattle check`: it reads the code and checks its types, and proves nothing. The command *Rattle: Prove the package* runs `cargo-rattle prove`. Each goal that is not proved appears at its line, with the numbers that break it first when the compiler names them (preview 3 says them in your own names and, where it can, runs the function on them), and then the facts that may be used to prove it:
 
 ```
-Counterexample: args.x = 0
+Values at this goal: in `double` (src/main.rt:8), the `ensures` does not follow. x = 0 fit everything that is known here. Either the code is wrong there, or an invariant or a `requires` is missing.
 Refused goal `returns` of `double`: ⟦result ≡ x + x + 1⟧ where x = args.x, result = args.x + args.x
-change the statement, or bring in a hypothesis that rules out the values shown
+change the statement, or bring in a hypothesis that rules out the values shown — `grind_qf`: the goal does not follow.
 Known facts:
   this-call: ThisCall
   args: { x : ℕ; }
@@ -95,7 +97,7 @@ An entry of `PATH` that is empty or relative is never used, so a project that yo
 ## What does not work yet
 
 - **A goal marks its whole line.** The compiler prints a line and no column for a goal. The errors of `check` come with a column.
-- **The counterexample is what the compiler prints**, including names it made up on the way (`if-x-y.value`). The arguments come first.
+- **The numbers are what the compiler prints** (preview 2 and older) or what `prove` makes of them (preview 3, `broken_by`), including names it made up on the way (`if-x-y.value`). The arguments come first.
 - **A `.rt` file that belongs to no package** (no `Rattle.json` above it, inside the folder you opened) is colored and nothing more: no check and no proof. The status item says *no package*, and each command says why it did nothing. Rattle has no mode for a single file. The extension never looks for a package outside the folder you opened.
 - **A hard kill leaves a proof running.** A proof started with *Prove* ends with the window, and ends with *Stop*. If the extension host itself is killed (`kill -9`), the proof, which has its own process group, runs to its end.
 - **A fact that spans several lines** is listed as several facts, because the compiler's JSON splits it there.

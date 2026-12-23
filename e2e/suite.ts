@@ -647,7 +647,7 @@ async function walkClose(): Promise<void> {
 }
 
 async function walkHostile(): Promise<void> {
-  // RATTLE_PKG holds e2e/shims/hostile-cargo-rattle, and src/zero.rt is a link to /dev/zero
+  // RATTLE_PKG holds e2e/shims/hostile/cargo-rattle, and src/zero.rt is a link to /dev/zero
   const a = await api();
   await setCompiler(process.env.RATTLE_PKG);
   await a.prove(folder());

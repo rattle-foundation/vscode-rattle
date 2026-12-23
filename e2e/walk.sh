@@ -46,7 +46,7 @@ for c in "$@"; do
       newpkg hello; mkdir -p "$HOME/ws/hello/.vscode"; rm -f /tmp/shim-ran
       printf '{"rattle.compilerPath": "%s"}\n' "$HOME/shim-mark" > "$HOME/ws/hello/.vscode/settings.json"
       if [ "$c" = trust-off ]; then go walk-trust "$HOME/ws/hello" TRUST=0 RATTLE_PKG_UNSET=1 RATTLE_PKG=; else go walk-trust "$HOME/ws/hello" RATTLE_PKG=; fi ;;
-    hostile)     newpkg hello; mkdir -p "$HOME/shim-hostile"; cp "$EXT/e2e/shims/hostile-cargo-rattle" "$HOME/shim-hostile/cargo-rattle"; chmod +x "$HOME/shim-hostile/cargo-rattle"
+    hostile)     newpkg hello; mkdir -p "$HOME/shim-hostile"; cp "$EXT/e2e/shims/hostile/cargo-rattle" "$HOME/shim-hostile/cargo-rattle"; chmod +x "$HOME/shim-hostile/cargo-rattle"
                  ln -s /dev/zero "$HOME/ws/hello/src/zero.rt"; go walk-hostile "$HOME/ws/hello" RATTLE_PKG="$HOME/shim-hostile" ;;
     close-real)  newpkg hello; go walk-close-real "$HOME/ws/hello"
                  sleep 1; echo "left behind (real compiler):"; ps -eo pid,pgid,args | grep -E 'cargo-rattle|/rattle |/antt |rattle_format' | grep -v -E 'grep|ps -eo' ; echo "-- end of list" ;;
