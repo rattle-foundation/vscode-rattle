@@ -42,7 +42,7 @@ The quick fix on a goal copies the text that answers it, ready to paste into `pr
 
 **AnTT.** For `.antt` files the extension starts `antt lsp`: diagnostics, hover, go to definition, semantic colors and formatting, as far as `antt` offers them.
 
-**Format Document.** When the Rattle package has `cargo-rattle fmt` (packages after preview 2), Format Document on a `.rt` file runs `cargo-rattle fmt --stdin`: all-LF and all-CRLF files keep their line ends, and a file that does not parse, or has mixed line ends, gets a message and is not changed. It never formats on save by itself. To have that, set `"[rattle]": { "editor.formatOnSave": true }` yourself. With a package that has no such command (preview 1 and 2), the extension offers no formatter and says nothing.
+**Format Document.** With preview 2 or later, Format Document on a `.rt` file runs `cargo-rattle fmt --stdin`: all-LF and all-CRLF files keep their line ends, and a file that does not parse, or has mixed line ends, gets a message and is not changed. It never formats on save by itself. To have that, set `"[rattle]": { "editor.formatOnSave": true }` yourself. With a package that has no such command (preview 1 and 2), the extension offers no formatter and says nothing.
 
 ## Install
 
