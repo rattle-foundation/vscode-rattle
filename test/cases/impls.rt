@@ -1,0 +1,20 @@
+struct A { x: u32 }
+struct B { x: u32 }
+
+impl A {
+    fn new(x: u32) -> A { A { x } }
+    fn get(&self) -> u32 { self.x }
+}
+
+impl B {
+    fn new(x: u32) -> B { B { x } }
+    fn get(&self) -> u32 { self.x + 1 }
+}
+
+fn main() {
+    let a = A::new(1);
+    let b = B::new(2);
+    let s = "new";
+    // new
+    println!("{} {}", a.get(), b.get());
+}

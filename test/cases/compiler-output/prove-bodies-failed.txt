@@ -1,0 +1,10 @@
+    Checking the proof kit of /pkg/rattle-x86_64-linux
+     Proving m2 v0.1.0 (.)
+error: expected `u8`, found `&str`
+  --> src/main.rt:14:55
+   |
+14 |     println!("Hello, Rattle! Twice 21 is {}.", double("21"));
+   |                                                       ^^^^
+
+found 1 error
+error: the bodies of `m2` failed, so nothing is proved

@@ -14,7 +14,7 @@ The pictures are real output of a Rattle package of preview 2, in VS Code 1.151 
 
 ## Another extension with the same name
 
-saadfikri has published an extension of the same name, `saadfikri.rattle-mac`, in the Marketplace. It has a language server, snippets and run buttons. Both extensions color `.rt` files, so install only one of them for now. The plan is to bring the two together in this repository.
+saadfikri has published an extension of the same name, `saadfikri.rattle-mac`, in the Marketplace. It has a language server, snippets and run buttons. Both extensions color `.rt` files, so install only one of them for now. The two are being brought together in this repository, with saadfikri as the owner of the language server. The existing extension stays available until the shared one can do everything it does. `CONTRIBUTING.md` says how the language server comes in.
 
 ## What it does
 

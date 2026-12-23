@@ -1,0 +1,9 @@
+    Checking max_proj v0.1.0 (C:\rattle\work dir\max proj)
+error: this call takes 1 argument, but has 2
+  --> src/main.rt:14:48
+   |
+14 |     println!("Hello, Rattle! Twice 21 is {}.", double(21, 3));
+   |                                                ^^^^^^^^^^^^^
+
+found 1 error
+error: could not compile `max_proj`

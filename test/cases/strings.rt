@@ -1,0 +1,17 @@
+fn greet() -> u8 {
+    let s = "fn fake() { struct Fake {";
+    let t = "a \" quote { and // not a comment";
+    let c = '"';
+    let d = '{';
+    // fn commented() {
+    /* fn blockcomment() { */
+    /* a block comment
+       over lines with a brace { and fn hidden() {
+    */
+    println!("{} {{ braces }}", s);
+    0
+}
+
+fn after() -> u8 {
+    1
+}

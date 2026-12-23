@@ -1,0 +1,22 @@
+// A contract over several lines, and AnTT inside it.
+#[total]
+fn max(x: u8, y: u8) -> u8
+    requires {
+        x < 100
+    }
+    ensures at_least_x {
+        x ≤ result
+    }
+    ensures at_least_y { y ≤ result }
+{
+    if x < y { y } else { x }
+}
+
+fn plus_zero(n: u32) -> u32
+    ensures nonzero {
+        -- AnTT comment with a brace { and a fake fn: fn fake() {
+        ∀ (m : Nat) → plus m zero ≡ m
+    }
+{
+    n
+}

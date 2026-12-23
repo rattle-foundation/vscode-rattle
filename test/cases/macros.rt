@@ -1,0 +1,14 @@
+macro_rules! twice {
+    ($e:expr) => {
+        $e + $e
+    };
+}
+
+fn use_macro() -> u32 {
+    let a = twice!(2);
+    let v = vec![1, 2, 3];
+    prove! { a == 4 };
+    a
+}
+
+fn last() -> u32 { 0 }

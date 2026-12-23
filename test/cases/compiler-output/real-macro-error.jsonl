@@ -1,0 +1,2 @@
+{"reason":"error","version":1,"id":0,"kind":"error","severity":"error","code":null,"crate":"max_proved","message":"a macro can't handle these tokens yet","file":"src/main.rt","line":12,"column":5,"rendered":"error: a macro can't handle these tokens yet\n  --> src/main.rt:12:5\n   |\n12 |     println!(\"max(3, \"7\") is {}.\", max(3, 7));\n   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"}
+{"reason":"prove-finished","version":1,"verdict":"refused","exit_status":101,"goals":0,"errors":1,"message":null}
