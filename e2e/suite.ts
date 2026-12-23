@@ -11,6 +11,7 @@ interface Api {
   check(folder: string): Promise<void>;
   statusText(): string;
   anttRunning(): boolean;
+  anttMissingMessage(): string | undefined;
   missingMessage(): string | undefined;
   runs(): number;
 }
@@ -156,6 +157,30 @@ async function windows(): Promise<void> {
   assert.equal(vscode.languages.getDiagnostics(ed.document.uri).filter((x) => x.source === "rattle").length, 0);
   // a stop: a proof cannot run here, so stop what a check does not even start; the process tree is tested in test/win.test.ts
   assert.equal(a.anttRunning(), false, "no antt in the Windows package");
+}
+
+// Windows: the Windows package has no antt. Without the setting, one sentence; with antt.exe from the AnTT zip, the server starts and the goal shows.
+async function windowsAntt(): Promise<void> {
+  const ed = await open("src/Lib.antt");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  await vscode.workspace.getConfiguration("rattle").update("anttPath", undefined, vscode.ConfigurationTarget.Global);
+  await vscode.commands.executeCommand("rattle.restartAntt");
+  await sleep(1500);
+  assert.equal(a.anttRunning(), false);
+  const said = a.anttMissingMessage();
+  console.log("said: " + said);
+  assert.match(said ?? "", /antt-x86_64-windows\.zip.*rattle\.anttPath/);
+  await vscode.commands.executeCommand("rattle.restartAntt");
+  await sleep(500);
+  assert.equal(a.anttMissingMessage(), said, "told once");
+  await vscode.workspace.getConfiguration("rattle").update("anttPath", process.env.RATTLE_ANTT, vscode.ConfigurationTarget.Global);
+  await vscode.commands.executeCommand("rattle.restartAntt");
+  await waitFor("antt lsp", () => a.anttRunning(), 30000);
+  await waitFor("a diagnostic from antt", () => vscode.languages.getDiagnostics(ed.document.uri).length > 0, 60000);
+  const d = vscode.languages.getDiagnostics(ed.document.uri);
+  console.log("antt diagnostics: " + JSON.stringify(d.map((x) => [x.severity, x.range.start.line + 1, x.message])));
+  assert.ok(d.some((x) => x.range.start.line === 16), "a diagnostic at the line of the ?");
 }
 
 async function anttGoal(): Promise<void> {
@@ -313,6 +338,7 @@ const suites: Record<string, () => Promise<void>> = {
   proved: () => pictures("proved"),
   "antt-goal": anttGoal,
   win: windows,
+  "win-antt": windowsAntt,
   "check-error": checkError,
   empty: emptyFolder,
   loose,

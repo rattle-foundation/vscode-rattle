@@ -33,6 +33,8 @@ export interface Api {
   check(folder: string): Promise<void>;
   statusText(): string;
   anttRunning(): boolean;
+  /** The sentence that was shown because no antt was found, if any */
+  anttMissingMessage(): string | undefined;
   /** The sentence that was shown because no compiler was found, if any */
   missingMessage(): string | undefined;
   runs(): number;
@@ -468,6 +470,21 @@ function startAntt(context: vscode.ExtensionContext): Promise<void> {
   return anttQueue;
 }
 
+const ANTT_MISSING =
+  process.platform === "win32"
+    ? `antt was not found, so .antt files get colors only. The Windows package of Rattle has none: take antt-x86_64-windows.zip from the same release (${INSTALL_URL}), unpack it, and put the path of antt.exe in the setting rattle.anttPath.`
+    : `antt was not found, so .antt files get colors only. Put the path of antt in the setting rattle.anttPath, or install a Rattle package that has it (${INSTALL_URL}).`;
+let anttMissing = false;
+let anttMissingShown: string | undefined;
+
+/** Once, and only when somebody has an .antt file open: a Rattle user who never opens one is not told */
+function tellAnttMissing(): void {
+  if (anttMissing && anttMissingShown === undefined && vscode.workspace.textDocuments.some((d) => d.languageId === "antt")) {
+    anttMissingShown = ANTT_MISSING;
+    void vscode.window.showInformationMessage(ANTT_MISSING);
+  }
+}
+
 async function startAnttNow(context: vscode.ExtensionContext): Promise<void> {
   await stopAntt();
   if (!trusted() || !config().get<boolean>("antt.enable", true)) {
@@ -476,9 +493,12 @@ async function startAnttNow(context: vscode.ExtensionContext): Promise<void> {
   const beside = locateCargoRattle(env(), config().get<string>("compilerPath", ""));
   const antt = locateAntt(env(), config().get<string>("anttPath", ""), "found" in beside ? beside.found : undefined);
   if (!antt) {
-    out.appendLine("antt was not found: .antt files get colors but no checking. Set rattle.anttPath, or use a Rattle package for Linux, which has antt in it.");
+    out.appendLine(ANTT_MISSING);
+    anttMissing = true;
+    tellAnttMissing();
     return;
   }
+  anttMissing = false;
   const serverOptions: ServerOptions = { command: antt, args: ["lsp"], transport: TransportKind.stdio };
   const clientOptions: LanguageClientOptions = {
     documentSelector: [{ scheme: "file", language: "antt" }],
@@ -551,6 +571,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
       await vscode.env.clipboard.writeText(text);
       void vscode.window.setStatusBarMessage("Copied. Paste it into proofs/.", 4000);
     }),
+    vscode.workspace.onDidOpenTextDocument((d) => {
+      if (d.languageId === "antt") {
+        tellAnttMissing();
+      }
+    }),
     vscode.commands.registerCommand("rattle.restartAntt", () => startAntt(context)),
     vscode.languages.registerCodeActionsProvider({ language: "rattle" }, new AnswerActions(), {
       providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
@@ -593,6 +618,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     check: (f) => runPackage(f, "check"),
     statusText: () => status.text,
     anttRunning: () => client !== undefined,
+    anttMissingMessage: () => anttMissingShown,
     missingMessage: () => missingShown,
     runs: () => runCount,
   };
