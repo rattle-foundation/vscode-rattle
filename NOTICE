@@ -6,5 +6,6 @@ Copyright 2026 Anthropic PBC, Apache-2.0.
 
 The bundled dist/extension.js contains vscode-languageclient 9 and the packages it depends on (vscode-jsonrpc,
 vscode-languageserver-protocol, vscode-languageserver-types and others), MIT License, Copyright (c) Microsoft Corporation.
+The license text of each bundled package (MIT and ISC) is in THIRD-PARTY-NOTICES.txt, which `npm run package` writes.
 
 The icon and the colors are the Rattle brand marks, used as the brand guide allows.

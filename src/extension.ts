@@ -6,15 +6,17 @@ import { LanguageClient, LanguageClientOptions, ServerOptions, TransportKind } f
 import { interpretFormat, listsFmt } from "./fmt";
 import { Command, Env, INSTALL_URL, locateAntt, locateCargoRattle } from "./locate";
 import {
+  CheckFinished,
+  Finished,
   Goal,
   Item,
   Problem,
   UnsupportedVersion,
-  counterexample,
-  formatCounterexample,
+  goalMessage,
+  judgeProve,
   parseHuman,
   parseJsonLine,
-  tacticReason,
+  plain,
 } from "./messages";
 import { Running, capture, filter, run } from "./runner";
 
@@ -43,6 +45,9 @@ export interface Api {
   /** The sentence that was shown because no compiler was found, if any */
   missingMessage(): string | undefined;
   runs(): number;
+  runTaskCount(): number;
+  /** For the tests: every message that was shown to the person, in order */
+  messages(): string[];
 }
 
 const out = vscode.window.createOutputChannel("Rattle");
@@ -56,8 +61,13 @@ let client: LanguageClient | undefined;
 let warnedMissing = false;
 let missingShown: string | undefined;
 let runCount = 0;
+let runTasks = 0;
+const shown: string[] = [];
 const latest = new Map<string, number>();
-let jsonSupport = new Map<string, boolean>();
+let jsonSupport = new Map<string, { json: boolean; offline: boolean }>();
+/** Most diagnostics one run puts into the editor, and most lines of one run that are kept. A package must not be able to flood the window. */
+const MAX_DIAGNOSTICS = 500;
+const MAX_KEPT_LINES = 20000;
 
 function env(): Env {
   return {
@@ -89,21 +99,46 @@ function trusted(): boolean {
   return vscode.workspace.isTrusted;
 }
 
-function cargoRattle(): Command | undefined {
+let compilerMissing = false;
+
+/** Where cargo-rattle is, and the state of the status item that says it is missing. Never starts anything. */
+function refreshCompiler(): void {
+  compilerMissing = !("found" in locateCargoRattle(env(), config().get<string>("compilerPath", "")));
+  renderStatus();
+}
+
+function tellMissing(message: string): void {
+  shown.push(message);
+  const install = "Open the install page";
+  const setting = "Set the path";
+  void vscode.window.showWarningMessage(message, install, setting).then((pick) => {
+    if (pick === install) {
+      void vscode.env.openExternal(vscode.Uri.parse(INSTALL_URL));
+    } else if (pick === setting) {
+      void vscode.commands.executeCommand("workbench.action.openSettings", "rattle.compilerPath");
+    }
+  });
+}
+
+/** `explicit`: the person asked (a command, the status item). A save that finds no compiler says it once; a command says it every time. */
+function cargoRattle(explicit = false): Command | undefined {
   const r = locateCargoRattle(env(), config().get<string>("compilerPath", ""));
   if ("found" in r) {
+    if (compilerMissing) {
+      compilerMissing = false;
+      renderStatus();
+    }
     return r.found;
   }
   out.appendLine(r.missing);
   missingShown = r.missing;
-  if (!warnedMissing) {
+  if (!compilerMissing) {
+    compilerMissing = true;
+    renderStatus();
+  }
+  if (explicit || !warnedMissing) {
     warnedMissing = true;
-    const open = "Open the install page";
-    void vscode.window.showInformationMessage(r.missing, open).then((pick) => {
-      if (pick === open) {
-        void vscode.env.openExternal(vscode.Uri.parse(INSTALL_URL));
-      }
-    });
+    tellMissing(r.missing);
   }
   return undefined;
 }
@@ -138,11 +173,25 @@ function packageOfActive(): string | undefined {
 
 const told = new Set<string>();
 
+/** A command that needs a package, asked for in a file that has none: say why, in words about this file */
+function explainNoPackage(): void {
+  const doc = vscode.window.activeTextEditor?.document;
+  const message =
+    doc && doc.languageId === "rattle" && doc.uri.scheme === "file"
+      ? `${plain(path.basename(doc.fileName), 120)} is not in a Rattle package: there is no Rattle.json in its folder or above it inside the folder you opened. Open the package's folder, or make one with \`cargo rattle new NAME\`.`
+      : "Open a file of a Rattle package (a folder with Rattle.json) first.";
+  shown.push(message);
+  void vscode.window.showInformationMessage(message);
+}
+
 /** A sentence that cargo-rattle said about why it did nothing: once for a save, every time for a command */
 function tell(message: string, explicit: boolean): void {
   if (explicit || !told.has(message)) {
     told.add(message);
-    void vscode.window.showWarningMessage(`Rattle: ${message}`);
+    // a sentence of the compiler goes through `plain`: a notification turns `[text](https://...)` into a link
+    const safe = plain(message);
+    shown.push(`Rattle: ${safe}`);
+    void vscode.window.showWarningMessage(`Rattle: ${safe}`);
   }
 }
 
@@ -151,9 +200,13 @@ function setState(folder: string, s: PackageState): void {
   renderStatus();
 }
 
-const WINDOWS_NOTE = process.platform === "win32" ? "Rattle on Windows proves nothing: nothing models Windows, so cargo-rattle prove is for Linux only. Saving still checks the code and its types." : undefined;
+const WINDOWS_NOTE = process.platform === "win32" ? "Proofs need Linux: nothing models Windows, so cargo-rattle prove is for Linux only. Saving still checks the code and its types." : undefined;
 
 function statusLabel(s: PackageState | undefined): { text: string; tip: string } {
+  if (process.platform === "win32" && (!s || s.phase === "unproved")) {
+    // nothing can be proved here: do not say "not proved", as if a proof were one click away
+    return { text: "$(info) Rattle: proofs need Linux", tip: `${WINDOWS_NOTE ?? ""} Click to check the code and its types.${s?.note && !/^`?prove`? is for Linux only/.test(s.note) ? " " + s.note : ""}` };
+  }
   if (!s) {
     return { text: "$(circle-outline) Rattle: not proved", tip: WINDOWS_NOTE ?? "Nothing has been proved in this package. Click to prove it." };
   }
@@ -174,20 +227,43 @@ function statusLabel(s: PackageState | undefined): { text: string; tip: string }
   }
 }
 
+function showStatus(text: string, tip: string, command: string, warn = false): void {
+  status.text = text;
+  status.tooltip = tip;
+  status.command = command;
+  status.backgroundColor = warn ? new vscode.ThemeColor("statusBarItem.warningBackground") : undefined;
+  status.accessibilityInformation = { label: `${text.replace(/\$\([^)]*\)\s*/g, "")}. ${tip}`, role: "button" };
+  status.show();
+}
+
 function renderStatus(): void {
   const ed = vscode.window.activeTextEditor;
   const lang = ed?.document.languageId;
-  const folder = packageOfActive();
-  if (!folder || (lang !== undefined && lang !== "rattle" && lang !== "antt" && !ed?.document.fileName.endsWith("Rattle.json"))) {
+  const ours = lang === "rattle" || lang === "antt" || ed?.document.fileName.endsWith("Rattle.json") === true;
+  if (lang !== undefined && !ours) {
     status.hide();
+    return;
+  }
+  const folder = packageOfActive();
+  if (compilerMissing && (ours || folder)) {
+    showStatus("$(warning) Rattle: not installed", "cargo-rattle was not found, so nothing is checked or proved. Click for the install page.", "rattle.showInstall", true);
+    return;
+  }
+  if (!folder) {
+    if (ours && lang === "rattle") {
+      showStatus("$(info) Rattle: no package", "This file has no Rattle.json in its folder or above it, so it is colored but not checked. Click to see what to do.", "rattle.explainNoPackage");
+    } else {
+      status.hide();
+    }
+    return;
+  }
+  if (!trusted()) {
+    showStatus("$(shield) Rattle: restricted", "This folder is not trusted, so Rattle runs no program here. Click to manage trust.", "workbench.trust.manage");
     return;
   }
   const s = states.get(folder);
   const { text, tip } = statusLabel(s);
-  status.text = text;
-  status.tooltip = tip;
-  status.command = s?.phase === "proving" || s?.phase === "checking" ? "rattle.cancel" : "rattle.prove";
-  status.show();
+  showStatus(text, tip, s?.phase === "proving" || s?.phase === "checking" ? "rattle.cancel" : process.platform === "win32" ? "rattle.check" : "rattle.prove");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -198,9 +274,22 @@ function severity(p: Problem): vscode.DiagnosticSeverity {
   return p.severity === "warning" ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error;
 }
 
+/** A file that the compiler names is opened only to find the end of its line: not a device, not a pipe, not a huge file */
+function readable(file: string): boolean {
+  try {
+    const st = fs.statSync(file);
+    return st.isFile() && st.size <= 8 << 20;
+  } catch {
+    return false;
+  }
+}
+
 async function rangeAt(file: string, line: number | undefined, column: number | undefined): Promise<vscode.Range> {
   const l = Math.max(0, (line ?? 1) - 1);
   try {
+    if (!readable(file)) {
+      throw new Error("not a file to open");
+    }
     const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
     if (l < doc.lineCount) {
       const text = doc.lineAt(l);
@@ -213,22 +302,17 @@ async function rangeAt(file: string, line: number | undefined, column: number | 
   return new vscode.Range(l, Math.max(0, (column ?? 1) - 1), l, Math.max(0, (column ?? 1) - 1) + 1);
 }
 
-export function goalMessage(g: Goal): string {
-  const ce = counterexample(g.notes);
-  const parts: string[] = [];
-  if (ce.length > 0) {
-    parts.push(`Counterexample: ${formatCounterexample(ce)}`);
+/**
+ * Where a message of the compiler goes. The compiler names files, and a package can make it name any: a file outside every
+ * folder that is open does not get a diagnostic of its own (that would open and mark a file of the person that they never
+ * opened). Its message goes to the package's Rattle.json instead, with the place in its words.
+ */
+function placeOf(folder: string, file: string, message: string, line?: number): { full: string; line?: number; message: string; moved: boolean } {
+  const full = path.resolve(folder, file);
+  if (vscode.workspace.getWorkspaceFolder(vscode.Uri.file(full)) !== undefined) {
+    return { full, line, message, moved: false };
   }
-  const verb = g.status === "open" ? "Open goal" : g.status === "timed_out" ? "Goal not proved in time" : "Refused goal";
-  parts.push(`${verb} \`${g.name}\` of \`${g.declaration}\`: ${g.message}`);
-  const reason = tacticReason(g.notes.filter((n) => !/^The hypotheses hold, and the goal fails/.test(n)));
-  if (reason && g.status !== "open") {
-    parts.push(reason);
-  }
-  if (g.status === "open") {
-    parts.push("proofs/ has no answer for it. Use the quick fix to copy the text that answers it.");
-  }
-  return parts.join("\n");
+  return { full: path.join(folder, "Rattle.json"), line: 1, message: `In ${plain(file, 200)}${line ? `:${line}` : ""}: ${message}`, moved: true };
 }
 
 async function publish(
@@ -238,36 +322,52 @@ async function publish(
   problems: Problem[],
 ): Promise<void> {
   const byFile = new Map<string, vscode.Diagnostic[]>();
-  const add = (file: string, d: vscode.Diagnostic) => {
-    const full = path.isAbsolute(file) ? file : path.join(folder, file);
+  const add = (full: string, d: vscode.Diagnostic) => {
     (byFile.get(full) ?? byFile.set(full, []).get(full)!).push(d);
   };
+  let budget = MAX_DIAGNOSTICS;
+  let dropped = 0;
   for (const g of goals) {
-    const file = g.file ?? "src/lib.rt";
-    const line = g.line ?? g.declarationAt?.line;
-    const col = g.line === undefined ? g.declarationAt?.column : g.column;
-    const d = new vscode.Diagnostic(await rangeAt(path.isAbsolute(file) ? file : path.join(folder, file), line, col), goalMessage(g), vscode.DiagnosticSeverity.Error);
+    if (budget-- <= 0) {
+      dropped++;
+      continue;
+    }
+    const where = placeOf(folder, g.file ?? "src/lib.rt", goalMessage(g), g.line ?? g.declarationAt?.line);
+    const col = where.moved ? undefined : g.line === undefined ? g.declarationAt?.column : g.column;
+    const d = new vscode.Diagnostic(await rangeAt(where.full, where.line, col), where.message, vscode.DiagnosticSeverity.Error);
     d.source = "rattle";
     d.code = `${g.declaration}::${g.name}`;
-    add(file, d);
-    answers.set(`${vscode.Uri.file(path.isAbsolute(file) ? file : path.join(folder, file)).toString()}|${d.code}`, g);
+    add(where.full, d);
+    answers.set(`${vscode.Uri.file(where.full).toString()}|${d.code}`, g);
   }
   for (const p of problems) {
     if (p.file === undefined) {
       continue; // "the theorem of `x` failed, so nothing is proved": the output has it, and the goals say why
     }
-    const full = path.isAbsolute(p.file) ? p.file : path.join(folder, p.file);
-    const d = new vscode.Diagnostic(await rangeAt(full, p.line, p.column), p.message, severity(p));
+    if (budget-- <= 0) {
+      dropped++;
+      continue;
+    }
+    const where = placeOf(folder, p.file, p.message, p.line);
+    const d = new vscode.Diagnostic(await rangeAt(where.full, where.line, where.moved ? undefined : p.column), where.message, severity(p));
     d.source = "rattle";
     if (p.code) {
       d.code = p.code;
     }
-    add(p.file, d);
+    add(where.full, d);
+  }
+  if (dropped > 0) {
+    const manifest = path.join(folder, "Rattle.json");
+    const d = new vscode.Diagnostic(new vscode.Range(0, 0, 0, 1), `${dropped} more messages are not shown here: run cargo-rattle in a terminal to see them.`, vscode.DiagnosticSeverity.Warning);
+    d.source = "rattle";
+    add(manifest, d);
   }
   // replace what this collection held for this package, and nothing of other packages
   const keep: [vscode.Uri, vscode.Diagnostic[]][] = [];
   into.forEach((uri, ds) => {
-    if (!uri.fsPath.toLowerCase().startsWith(folder.toLowerCase())) {
+    const mine = uri.fsPath.toLowerCase();
+    const base = folder.toLowerCase();
+    if (mine !== base && !mine.startsWith(base.endsWith(path.sep) ? base : base + path.sep)) {
       keep.push([uri, [...ds]]);
     }
   });
@@ -308,14 +408,15 @@ class AnswerActions implements vscode.CodeActionProvider {
 // Runs
 // ---------------------------------------------------------------------------------------------
 
-async function supportsJson(cmd: Command, cwd: string): Promise<boolean> {
-  const key = cmd.file;
+/** What this cargo-rattle offers for `check` or `prove`: JSON (`prove` of preview 2 and later, `check` of preview 3) and `--offline`. Asked once per program and command. */
+async function offers(cmd: Command, sub: "check" | "prove", cwd: string): Promise<{ json: boolean; offline: boolean }> {
+  const key = `${cmd.file}|${sub}`;
   const known = jsonSupport.get(key);
   if (known !== undefined) {
     return known;
   }
-  const r = await capture(cmd, ["prove", "--help"], cwd);
-  const yes = r.exitStatus === 0 && r.text.includes("--message-format");
+  const r = await capture(cmd, [sub, "--help"], cwd);
+  const yes = { json: r.exitStatus === 0 && r.text.includes("--message-format"), offline: r.exitStatus === 0 && r.text.includes("--offline") };
   jsonSupport.set(key, yes);
   return yes;
 }
@@ -324,11 +425,12 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
   if (!trusted()) {
     // a save says nothing; a command that the person asked for says why it did nothing
     if (explicit) {
+      shown.push("trust");
       void vscode.window.showWarningMessage("Rattle runs programs only in a trusted workspace. Trust this folder to check or prove.");
     }
     return;
   }
-  const cmd = cargoRattle();
+  const cmd = cargoRattle(explicit);
   if (!cmd) {
     return;
   }
@@ -341,16 +443,27 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
   latest.set(folder, mine);
   const previous = states.get(folder);
   setState(folder, { phase: mode === "prove" ? "proving" : "checking", goals: 0, errors: 0 });
-  const json = mode === "prove" && (await supportsJson(cmd, folder));
+  const { json, offline } = await offers(cmd, mode, folder);
   if (latest.get(folder) !== mine) {
     return;
   }
-  const args = mode === "prove" ? (json ? ["prove", "--message-format", "json"] : ["prove"]) : ["check"];
+  // A save must not make cargo-rattle open a connection: a folder that names a dependency by https would send a request to an
+  // address of its choice each time you save. A command that you ask for may download (it says so in the message that follows).
+  const args = [mode, ...(json ? ["--message-format", "json"] : []), ...(!explicit && offline ? ["--offline"] : [])];
   out.appendLine(`$ ${[path.basename(cmd.file), ...args].join(" ")}   (in ${folder})`);
 
   const items: Item[] = [];
   const text: string[] = [];
+  let kept = 0;
   let cutOff: string | undefined;
+  const keep = (l: string) => {
+    if (kept++ < MAX_KEPT_LINES) {
+      text.push(l);
+      out.appendLine(l);
+    } else if (kept === MAX_KEPT_LINES + 1) {
+      out.appendLine("[more output is not kept here]");
+    }
+  };
   const handle = run(
     cmd,
     args,
@@ -360,7 +473,11 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
         try {
           const it = parseJsonLine(l);
           if (it) {
-            items.push(it);
+            if (items.length < MAX_KEPT_LINES) {
+              items.push(it);
+            } else {
+              cutOff = cutOff ?? "The output is too long to read whole; nothing counts as proved.";
+            }
             return;
           }
         } catch (e) {
@@ -369,13 +486,9 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
           }
         }
       }
-      text.push(l);
-      out.appendLine(l);
+      keep(l);
     },
-    (l) => {
-      text.push(l);
-      out.appendLine(l);
-    },
+    keep,
   );
   const entry = Object.assign(handle, { mode });
   running.set(folder, entry);
@@ -401,18 +514,35 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
   let goals: Goal[];
   let problems: Problem[];
   let verdict: "proved" | "refused" | "failed" | "timed_out" | undefined;
+  let cannot: string | undefined;
   if (json) {
     goals = items.filter((i): i is Goal => i.kind === "goal");
     problems = items.filter((i): i is Problem => i.kind === "error");
-    const fin = items.find((i) => i.kind === "finished");
-    verdict = fin && fin.kind === "finished" ? fin.verdict : undefined;
-    if (!fin) {
-      cutOff = cutOff ?? "The output ended without a verdict; nothing counts as proved.";
+    if (mode === "prove") {
+      // only a run in which everything agrees is "proved": see judgeProve
+      const j = judgeProve(items, result.exitStatus);
+      verdict = j.verdict === "unclear" ? undefined : j.verdict;
+      if (j.why) {
+        cutOff = cutOff ?? j.why;
+      }
+      const fin = items.find((i): i is Finished => i.kind === "finished");
+      if (verdict === "failed") {
+        cannot = fin?.message?.replace(/^cargo[ -]rattle: /, "");
+      }
+    } else {
+      // `check` (preview 3): the last line says "checks", "refused" or "failed"; it never says proved
+      const fins = items.filter((i): i is CheckFinished => i.kind === "check-finished");
+      if (fins.length === 1 && fins[0].verdict === "failed") {
+        cannot = fins[0].message?.replace(/^cargo[ -]rattle: /, "") ?? undefined;
+      }
     }
   } else {
     const doc = (file: string, line: number) => {
       try {
-        const full = path.isAbsolute(file) ? file : path.join(folder, file);
+        const full = path.resolve(folder, file);
+        if (vscode.workspace.getWorkspaceFolder(vscode.Uri.file(full)) === undefined || !readable(full)) {
+          return undefined;
+        }
         const t = fs.readFileSync(full, "utf8").split("\n")[line - 1];
         return t === undefined ? undefined : t.length - t.trimStart().length + 1;
       } catch {
@@ -426,20 +556,18 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
   }
   // cargo-rattle itself refused to run, in a sentence of its own ("`prove` is for Linux only ...", "this needs Python 3.11 ..."):
   // say it in those words, and do not call the code refused
-  let cannot: string | undefined;
-  const fin = items.find((i) => i.kind === "finished");
-  if (json && fin && fin.kind === "finished" && fin.verdict === "failed") {
-    cannot = fin.message?.replace(/^cargo[ -]rattle: /, "");
-  }
   if (!cannot && result.exitStatus !== 0 && goals.length === 0 && problems.every((p) => p.file === undefined)) {
     cannot = text.find((l) => /^cargo[ -]rattle: /.test(l))?.replace(/^cargo[ -]rattle: /, "");
   }
   if (cannot) {
-    setState(folder, { phase: "unproved", goals: 0, errors: 0, note: cannot });
+    if (/--offline allows no download/.test(cannot)) {
+      cannot = cannot.replace(/[.\s]*$/, ".") + " A save never downloads. Run \"Rattle: Check the package\" from the command palette (it may download the dependency), or `cargo rattle vendor` in a terminal.";
+    }
+    setState(folder, { phase: "unproved", goals: 0, errors: 0, note: plain(cannot) });
     tell(cannot, explicit);
     return;
   }
-  const errorCount = problems.filter((p) => p.severity === "error").length;
+  const errorCount = problems.filter((p) => p.severity === "error" && p.file !== undefined).length;
   const collection = mode === "prove" ? proofDiagnostics : checkDiagnostics;
   await publish(folder, collection, goals, problems);
   if (mode === "prove") {
@@ -524,7 +652,8 @@ async function formatDocument(doc: vscode.TextDocument, token: vscode.Cancellati
   if (f.kind === "error") {
     out.appendLine(`Format: ${f.message}`);
     formatMessageShown = f.message;
-    void vscode.window.showWarningMessage(`Rattle: ${f.message}`);
+    shown.push(`Rattle: ${plain(f.message)}`);
+    void vscode.window.showWarningMessage(`Rattle: ${plain(f.message)}`);
     return [];
   }
   formatMessageShown = undefined;
@@ -543,6 +672,7 @@ let anttMissingShown: string | undefined;
 function tellAnttMissing(): void {
   if (anttMissing && anttMissingShown === undefined && vscode.workspace.textDocuments.some((d) => d.languageId === "antt")) {
     anttMissingShown = ANTT_MISSING;
+    shown.push(ANTT_MISSING);
     void vscode.window.showInformationMessage(ANTT_MISSING);
   }
 }
@@ -596,13 +726,27 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
   status.name = "Rattle proof status";
   context.subscriptions.push(out, proofDiagnostics, checkDiagnostics, status);
 
+  // A proof stands for the files as they were. A file that changes on disk (another editor, git, a formatter, a build) ends
+  // "proved" as well as an edit in an open window does; the old code saw only the second.
+  const staleOnDisk = (uri: vscode.Uri) => {
+    if (uri.scheme !== "file" || /[\\/](target|\.git|node_modules)[\\/]/.test(uri.fsPath)) {
+      return;
+    }
+    const f = packageFolder(uri.fsPath);
+    if (f && states.get(f)?.phase === "proved") {
+      setState(f, { phase: "unproved", goals: 0, errors: 0, note: "Files changed since the last proof." });
+    }
+  };
+  const diskWatcher = vscode.workspace.createFileSystemWatcher("**/{*.rt,*.antt,Rattle.json,Rattle.lock.json}");
+  context.subscriptions.push(diskWatcher, diskWatcher.onDidChange(staleOnDisk), diskWatcher.onDidCreate(staleOnDisk), diskWatcher.onDidDelete(staleOnDisk));
+
   const folderOf = (doc: vscode.TextDocument): string | undefined =>
     doc.uri.scheme === "file" ? packageFolder(doc.uri.fsPath) : undefined;
 
   const prove = async (folder?: string) => {
     const f = folder ?? packageOfActive();
     if (!f) {
-      void vscode.window.showInformationMessage("Open a file of a Rattle package (a folder with Rattle.json) first.");
+      explainNoPackage();
       return;
     }
     if (running.has(f) && states.get(f)?.phase === "proving") {
@@ -613,14 +757,71 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     await runPackage(f, "prove", true);
   };
 
+  const runProgram = async () => {
+    const f = packageOfActive();
+    if (!f) {
+      explainNoPackage();
+      return;
+    }
+    if (!trusted()) {
+      shown.push("trust");
+      void vscode.window.showWarningMessage("Rattle runs programs only in a trusted workspace. Trust this folder to run the package.");
+      return;
+    }
+    const cmd = cargoRattle(true);
+    if (!cmd) {
+      return;
+    }
+    await vscode.workspace.saveAll(false);
+    const folderObj = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(f));
+    const task = new vscode.Task(
+      { type: "rattle", command: "run" },
+      folderObj ?? vscode.TaskScope.Workspace,
+      "Run",
+      "Rattle",
+      // a program and its arguments, never a shell string: a folder name with spaces or an umlaut needs no quoting
+      new vscode.ProcessExecution(cmd.exe, [...cmd.prefix, "run"], { cwd: f, env: { NO_COLOR: "1", PYTHONUTF8: "1", PYTHONIOENCODING: "utf-8" } }),
+    );
+    task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Dedicated, clear: true, focus: false };
+    runTasks++;
+    await vscode.tasks.executeTask(task);
+  };
+
   context.subscriptions.push(
     vscode.commands.registerCommand("rattle.prove", () => prove()),
     vscode.commands.registerCommand("rattle.check", async () => {
       const f = packageOfActive();
-      if (f) {
-        await vscode.workspace.saveAll(false);
-        await runPackage(f, "check", true);
+      if (!f) {
+        explainNoPackage();
+        return;
       }
+      await vscode.workspace.saveAll(false);
+      await runPackage(f, "check", true);
+    }),
+    vscode.commands.registerCommand("rattle.run", runProgram),
+    vscode.commands.registerCommand("rattle.showInstall", () => {
+      const m = missingShown ?? "Rattle was not found.";
+      tellMissing(m);
+    }),
+    vscode.commands.registerCommand("rattle.explainNoPackage", explainNoPackage),
+    vscode.languages.registerCodeLensProvider({ language: "rattle", scheme: "file" }, {
+      provideCodeLenses(doc) {
+        if (!trusted() || !packageFolder(doc.uri.fsPath)) {
+          return [];
+        }
+        const lenses: vscode.CodeLens[] = [];
+        for (let i = 0; i < doc.lineCount; i++) {
+          if (/^\s*(pub\s+)?fn\s+main\s*\(/.test(doc.lineAt(i).text)) {
+            const r = new vscode.Range(i, 0, i, 0);
+            lenses.push(new vscode.CodeLens(r, { title: "Run", command: "rattle.run", tooltip: "Build the package and run it" }));
+            if (process.platform !== "win32") {
+              // the Windows package proves nothing: no button that can only say so
+              lenses.push(new vscode.CodeLens(r, { title: "Prove", command: "rattle.prove", tooltip: "Prove the contracts of the package" }));
+            }
+          }
+        }
+        return lenses;
+      },
     }),
     vscode.commands.registerCommand("rattle.cancel", () => {
       const f = packageOfActive();
@@ -642,7 +843,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     vscode.languages.registerCodeActionsProvider({ language: "rattle" }, new AnswerActions(), {
       providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
     }),
-    vscode.window.onDidChangeActiveTextEditor(renderStatus),
+    vscode.window.onDidChangeActiveTextEditor(() => {
+      refreshCompiler();
+    }),
     vscode.workspace.onDidSaveTextDocument((doc) => {
       const f = folderOf(doc);
       if (!f || !/\.(rt|antt)$/.test(doc.fileName)) {
@@ -665,18 +868,20 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
       if (e.affectsConfiguration("rattle")) {
         jsonSupport = new Map();
         warnedMissing = false;
+        refreshCompiler();
         void startAntt(context);
         void refreshFormatter();
       }
     }),
     vscode.workspace.onDidGrantWorkspaceTrust(() => {
+      renderStatus();
       void startAntt(context);
       void refreshFormatter();
     }),
     { dispose: () => formatter?.dispose() },
   );
 
-  renderStatus();
+  refreshCompiler();
   void startAntt(context);
   void refreshFormatter();
 
@@ -692,6 +897,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     refreshFormatter,
     missingMessage: () => missingShown,
     runs: () => runCount,
+    runTaskCount: () => runTasks,
+    messages: () => [...shown],
   };
 }
 

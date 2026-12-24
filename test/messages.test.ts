@@ -2,7 +2,7 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { Goal, Problem, counterexample, formatCounterexample, parseHuman, parseJsonLine, UnsupportedVersion } from "../src/messages";
+import { Goal, Problem, goalMessage, counterexample, formatCounterexample, parseHuman, parseJsonLine, UnsupportedVersion } from "../src/messages";
 
 const root = path.resolve(__dirname, "..", "..");
 const real = (n: string) => fs.readFileSync(path.join(root, "test", "fixtures", "real", n), "utf8");
@@ -164,4 +164,44 @@ test("Windows: prove says that it is for Linux only, as a verdict of failed with
   assert.ok(fin && fin.kind === "finished");
   assert.equal(fin.verdict, "failed");
   assert.match(fin.message ?? "", /`prove` is for Linux only/);
+});
+
+test("goalMessage: the counterexample first, then the goal, then what may be used", () => {
+  const g = parseJsonLine(json("midpoint.jsonl").split("\n")[0]) as Goal;
+  const lines = goalMessage(g).split("\n");
+  assert.match(lines[0], /^Counterexample: args\.a = 2147483648, args\.b = 2147483648$/);
+  assert.match(lines[1], /^Refused goal `overflow_add-result` of `midpoint`: /);
+  const at = lines.indexOf("Known facts:");
+  assert.ok(at > 1, "the known facts are in the message");
+  assert.ok(lines.some((l) => /^ {2}requires: .*a ≤ b/.test(l)), lines.join("\n"));
+  assert.ok(lines.some((l) => /^ {2}args: /.test(l)));
+});
+
+test("goalMessage: an open goal says where the answer goes, and a fact the compiler gave as given is marked", () => {
+  const g: Goal = {
+    kind: "goal", status: "open", declaration: "f", name: "g", message: "x < 3", facts: [{ name: "h", text: "x < 2", given: true }, { name: "long", text: "y".repeat(300), given: false }],
+    notes: [], paste: [],
+  };
+  const m = goalMessage(g);
+  assert.match(m, /^Open goal `g` of `f`: x < 3\nKnown facts:\n {2}h \(given\): x < 2\n {2}long: y{157}\.\.\.\nproofs\/ has no answer/);
+  assert.equal(goalMessage({ ...g, facts: [] }).includes("Known facts"), false);
+});
+
+test("goalMessage: a fact over several lines keeps its lines under its name", () => {
+  const g: Goal = {
+    kind: "goal", status: "refused", declaration: "max", name: "g", message: "m",
+    facts: [{ name: "if-x-y", text: "{ value : ℕ; branch :\n  if-x-y : { is : args.x < args.y; }\n  value-is : if-x-y.value ≡ args.x", given: false }],
+    notes: [], paste: [],
+  };
+  assert.match(goalMessage(g), /Known facts:\n {2}if-x-y: \{ value : ℕ; branch :\n {4}if-x-y : \{ is : args\.x < args\.y; \}\n {4}value-is : if-x-y\.value ≡ args\.x$/);
+});
+
+test("preview 3: the tactic's new wording ('Take `x` = `0`: the hypotheses hold') gives the same values", () => {
+  const notes = [
+    "change the statement, or bring in a hypothesis that rules out the values shown \u2014 `grind_qf`: the goal does not follow.",
+    "Take `known.args.x` = `0`, `known.y` = `3`: the hypotheses hold, and the goal fails, since `Rattle.hello.crate.contracts.double-ensures-as-written {\ud835\udcc1} record {} known.this-call`",
+    "does not hold",
+  ];
+  assert.equal(formatCounterexample(counterexample(notes)), "args.x = 0, y = 3");
+  assert.deepEqual(counterexample(["nothing to see"]), []);
 });

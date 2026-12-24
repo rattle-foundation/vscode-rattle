@@ -1,0 +1,12 @@
+// The contract has no `requires`, so `x + x` can overflow a `u8`.
+#[total]
+fn double(x: u8) -> u8
+    ensures { result ≡ x + x }
+{
+    x + x
+}
+
+#[unconfined]
+fn main() {
+    println!("Twice 21 is {}.", double(21));
+}
