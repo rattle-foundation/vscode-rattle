@@ -66,7 +66,7 @@ async function open(rel: string): Promise<vscode.TextEditor> {
 }
 
 async function api(): Promise<Api> {
-  return vscode.extensions.getExtension<Api>("rattle-foundation.rattle")!.activate();
+  return vscode.extensions.getExtension<Api>("RattleFoundation.rattle")!.activate();
 }
 
 // ---------------------------------------------------------------------------------------------
