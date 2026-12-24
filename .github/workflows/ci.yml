@@ -16,8 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22.x
       - run: npm ci
@@ -26,7 +26,7 @@ jobs:
       - run: npm test
       - name: Package the extension
         run: npm run package
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: vsix
           path: rattle-*.vsix
@@ -45,12 +45,16 @@ jobs:
         run: |
           export RATTLE_PKG_DIR="$RUNNER_TEMP/rattle/rattle-x86_64-linux" EXT="$PWD" SHOTS="$RUNNER_TEMP/shots"
           bash e2e/walk.sh new new-space new-umlaut type borrow contract goal single single-file nocompiler hostile close
+      - name: Closing the window must leave nothing running; a planted stray process must turn the walk red
+        run: |
+          export RATTLE_PKG_DIR="$RUNNER_TEMP/rattle/rattle-x86_64-linux" EXT="$PWD" SHOTS="$RUNNER_TEMP/shots-plant"
+          if WALK_PLANT_LEFTOVER=1 bash e2e/walk.sh close; then echo "a stray process was not noticed"; exit 1; fi
       - name: Format Document with the real cargo-rattle fmt, and a folder that is not trusted starts no program, and a setting of the folder never counts
         run: |
           export RATTLE_PKG_DIR="$RUNNER_TEMP/rattle/rattle-x86_64-linux"
           ln -s "$PWD" "$HOME/ext"
           bash e2e/in-container.sh trust:dark trust-ws:dark format-real:dark
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: shots-linux
@@ -61,8 +65,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: 22.x
       - run: npm ci
