@@ -1,9 +1,9 @@
 {
   "name": "rattle",
-  "displayName": "Rattle",
+  "displayName": "Rattle and AnTT",
   "description": "Rattle and AnTT in VS Code: highlighting, open proof goals and counterexamples at their lines, and the AnTT language server.",
   "version": "0.2.0",
-  "publisher": "rattle-foundation",
+  "publisher": "RattleFoundation",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
   "repository": {
