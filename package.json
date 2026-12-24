@@ -225,7 +225,7 @@
         },
         "rattle.lsp.enable": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "markdownDescription": "Start `rattle-lsp` for `.rt` files when it is found. It provides hover, completion, go to definition, rename, and more."
         },
         "rattle.lsp.path": {
@@ -233,11 +233,6 @@
           "default": "",
           "scope": "machine",
           "markdownDescription": "The `rattle-lsp` program. Empty: look in `~/.rattle/current`, then on `PATH`."
-        },
-        "rattle.lsp.formatting": {
-          "type": "boolean",
-          "default": false,
-          "markdownDescription": "Let `rattle-lsp` handle formatting instead of `cargo-rattle fmt`. Only useful if `rattle-lsp` has a formatter that you prefer."
         }
       }
     },

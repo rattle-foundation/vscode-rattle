@@ -619,12 +619,12 @@ function startRattleLsp(context: vscode.ExtensionContext): Promise<void> {
 
 async function startRattleLspNow(context: vscode.ExtensionContext): Promise<void> {
   await stopRattleLsp();
-  if (!trusted() || !config().get<boolean>("lsp.enable", true)) {
+  if (!trusted() || !config().get<boolean>("lsp.enable", false)) {
     return;
   }
   const lsp = locateRattleLsp(env(), config().get<string>("lsp.path", ""));
   if (!lsp) {
-    out.appendLine("rattle-lsp was not found (the Rattle language server for .rt files). It is optional: install it from " + INSTALL_URL);
+    out.appendLine("rattle-lsp was not found (the Rattle language server for .rt files). It is optional: pip install rattle-lsp (https://github.com/saadfikri/rattle-lsp)");
     return;
   }
   const serverOptions: ServerOptions = {
@@ -643,14 +643,15 @@ async function startRattleLspNow(context: vscode.ExtensionContext): Promise<void
   const clientOptions: LanguageClientOptions = {
     documentSelector: [{ scheme: "file", language: "rattle" }],
     outputChannel: out,
-  };
-  // Disable the LSP's formatting when the extension already provides it via cargo-rattle fmt.
-  // The person can opt in with rattle.lsp.formatting = true (then the LSP formats instead).
-  if (!config().get<boolean>("lsp.formatting", false)) {
-    clientOptions.middleware = {
+    // The extension owns diagnostics (cargo-rattle check/prove) and formatting
+    // (cargo-rattle fmt --stdin).  The server does not read VSCODE_RATTLE_EXTENSION
+    // yet, so we suppress both on the client side unconditionally.
+    middleware: {
+      handleDiagnostics: () => {},
       provideDocumentFormattingEdits: () => undefined,
-    };
-  }
+      provideDocumentRangeFormattingEdits: () => undefined,
+    },
+  };
   rtClient = new LanguageClient("rattle-lsp", "Rattle", serverOptions, clientOptions);
   context.subscriptions.push({ dispose: () => void stopRattleLsp() });
   try {
