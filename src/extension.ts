@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { LanguageClient, LanguageClientOptions, ServerOptions, TransportKind } from "vscode-languageclient/node";
 import { interpretFormat, listsFmt } from "./fmt";
-import { Command, Env, INSTALL_URL, locateAntt, locateCargoRattle } from "./locate";
+import { Command, Env, INSTALL_URL, locateAntt, locateCargoRattle, locateRattleLsp } from "./locate";
 import {
   CheckFinished,
   Finished,
@@ -36,6 +36,7 @@ export interface Api {
   check(folder: string): Promise<void>;
   statusText(): string;
   anttRunning(): boolean;
+  rtLspRunning(): boolean;
   /** The sentence that was shown because no antt was found, if any */
   anttMissingMessage(): string | undefined;
   /** For the tests: is Format Document offered for .rt files, and the last message of the formatter */
@@ -58,6 +59,7 @@ const running = new Map<string, Running & { mode: "check" | "prove" }>();
 const answers = new Map<string, Goal>(); // by uri + code, for the code action
 let status: vscode.StatusBarItem;
 let client: LanguageClient | undefined;
+let rtClient: LanguageClient | undefined;
 let warnedMissing = false;
 let missingShown: string | undefined;
 let runCount = 0;
@@ -604,6 +606,76 @@ function startAntt(context: vscode.ExtensionContext): Promise<void> {
 }
 
 // ---------------------------------------------------------------------------------------------
+// The Rattle language server (rattle-lsp, for .rt files)
+// ---------------------------------------------------------------------------------------------
+
+let rtQueue: Promise<void> = Promise.resolve();
+
+/** One start or restart at a time, same as AnTT. */
+function startRattleLsp(context: vscode.ExtensionContext): Promise<void> {
+  rtQueue = rtQueue.then(() => startRattleLspNow(context));
+  return rtQueue;
+}
+
+async function startRattleLspNow(context: vscode.ExtensionContext): Promise<void> {
+  await stopRattleLsp();
+  if (!trusted() || !config().get<boolean>("lsp.enable", false)) {
+    return;
+  }
+  const lsp = locateRattleLsp(env(), config().get<string>("lsp.path", ""));
+  if (!lsp) {
+    out.appendLine("rattle-lsp was not found (the Rattle language server for .rt files). It is optional: pip install rattle-lsp (https://github.com/saadfikri/rattle-lsp)");
+    return;
+  }
+  const serverOptions: ServerOptions = {
+    command: lsp,
+    args: [],
+    transport: TransportKind.stdio,
+    options: {
+      env: {
+        ...process.env,
+        // Tell the server that the extension manages diagnostics (cargo-rattle check/prove)
+        // and formatting (cargo-rattle fmt --stdin), so the server must not duplicate them.
+        VSCODE_RATTLE_EXTENSION: "1",
+      },
+    },
+  };
+  const clientOptions: LanguageClientOptions = {
+    documentSelector: [{ scheme: "file", language: "rattle" }],
+    outputChannel: out,
+    // The extension owns diagnostics (cargo-rattle check/prove) and formatting
+    // (cargo-rattle fmt --stdin).  The server does not read VSCODE_RATTLE_EXTENSION
+    // yet, so we suppress both on the client side unconditionally.
+    middleware: {
+      handleDiagnostics: () => {},
+      provideDocumentFormattingEdits: () => undefined,
+      provideDocumentRangeFormattingEdits: () => undefined,
+    },
+  };
+  rtClient = new LanguageClient("rattle-lsp", "Rattle", serverOptions, clientOptions);
+  context.subscriptions.push({ dispose: () => void stopRattleLsp() });
+  try {
+    await rtClient.start();
+    out.appendLine(`rattle-lsp started: ${lsp}`);
+  } catch (e) {
+    out.appendLine(`rattle-lsp could not start: ${String(e)}`);
+    rtClient = undefined;
+  }
+}
+
+async function stopRattleLsp(): Promise<void> {
+  const c = rtClient;
+  rtClient = undefined;
+  if (c) {
+    try {
+      await c.stop();
+    } catch {
+      // already gone
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Format Document: `cargo-rattle fmt --stdin`
 // ---------------------------------------------------------------------------------------------
 
@@ -840,6 +912,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
       }
     }),
     vscode.commands.registerCommand("rattle.restartAntt", () => startAntt(context)),
+    vscode.commands.registerCommand("rattle.restartRattleLsp", () => startRattleLsp(context)),
     vscode.languages.registerCodeActionsProvider({ language: "rattle" }, new AnswerActions(), {
       providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
     }),
@@ -870,12 +943,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
         warnedMissing = false;
         refreshCompiler();
         void startAntt(context);
+        void startRattleLsp(context);
         void refreshFormatter();
       }
     }),
     vscode.workspace.onDidGrantWorkspaceTrust(() => {
       renderStatus();
       void startAntt(context);
+      void startRattleLsp(context);
       void refreshFormatter();
     }),
     { dispose: () => formatter?.dispose() },
@@ -883,6 +958,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
 
   refreshCompiler();
   void startAntt(context);
+  void startRattleLsp(context);
   void refreshFormatter();
 
   return {
@@ -891,6 +967,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     check: (f) => runPackage(f, "check"),
     statusText: () => status.text,
     anttRunning: () => client !== undefined,
+    rtLspRunning: () => rtClient !== undefined,
     anttMissingMessage: () => anttMissingShown,
     formatterOffered: () => formatter !== undefined,
     formatMessage: () => formatMessageShown,
@@ -906,5 +983,5 @@ export async function deactivate(): Promise<void> {
   for (const r of running.values()) {
     r.stop();
   }
-  await stopAntt();
+  await Promise.all([stopAntt(), stopRattleLsp()]);
 }

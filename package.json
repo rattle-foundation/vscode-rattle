@@ -40,7 +40,8 @@
       "description": "In a workspace that is not trusted, the extension colors code but runs no program: no check, no proof and no language server.",
       "restrictedConfigurations": [
         "rattle.compilerPath",
-        "rattle.anttPath"
+        "rattle.anttPath",
+        "rattle.lsp.path"
       ]
     },
     "virtualWorkspaces": {
@@ -144,6 +145,11 @@
         "category": "Rattle"
       },
       {
+        "command": "rattle.restartRattleLsp",
+        "title": "Restart the Rattle language server",
+        "category": "Rattle"
+      },
+      {
         "command": "rattle.showInstall",
         "title": "Explain what Rattle needs here",
         "category": "Rattle"
@@ -216,6 +222,17 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "Offer `cargo-rattle fmt` as the formatter for `.rt` files, when the Rattle package has that command. It never formats on save by itself: turn on `editor.formatOnSave` for `[rattle]` if you want that."
+        },
+        "rattle.lsp.enable": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Start `rattle-lsp` for `.rt` files when it is found. It provides hover, completion, go to definition, rename, and more."
+        },
+        "rattle.lsp.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "The `rattle-lsp` program. Empty: look in `~/.rattle/current`, then on `PATH`."
         }
       }
     },

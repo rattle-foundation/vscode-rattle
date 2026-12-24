@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The Rattle language server (`rattle-lsp`) for `.rt` files, off by default.** A second client next to `antt lsp`: outline, hover, completion, go to definition, references, rename, signature help, inlay hints, semantic colors and folding. One start at a time, nothing in a folder that is not trusted, and the program is looked for at `rattle.lsp.path`, then `~/.rattle/current`, then `PATH`, where an entry that is empty or relative is skipped. The client drops the server's diagnostics and its formatting: those come from `cargo-rattle check`, `prove` and `fmt`. The setting `rattle.lsp.enable` turns it on, and stays off until the four points in `CONTRIBUTING.md` are fixed. *Rattle: Restart the Rattle language server* restarts it.
+
 ## 0.2.0
 
 - **Run.** *Rattle: Run the package* builds and runs the package with `cargo-rattle run` in a terminal panel of its own. It is a button in the editor's title bar for `.rt` files, and a *Run* link above `fn main` (next to *Prove*; there is no *Prove* link on Windows, where nothing is proved).
