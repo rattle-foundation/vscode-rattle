@@ -19,6 +19,10 @@ import {
   plain,
 } from "./messages";
 import { Running, capture, filter, run } from "./runner";
+import { FunctionInfo, Status, findFunction, lineState, parseStatus } from "./functions";
+import { addAnswer, addTactic } from "./proofs";
+import { snapshot } from "./snapshot";
+import { linuxHere, windowsHelp } from "./windows";
 
 type Phase = "unproved" | "checking" | "proving" | "proved" | "refused";
 
@@ -48,6 +52,8 @@ export interface Api {
   runTaskCount(): number;
   /** For the tests: every message that was shown to the person, in order */
   messages(): string[];
+  /** Ask `cargo-rattle status` again, as a save does */
+  refreshFunctions(folder: string): Promise<void>;
 }
 
 const out = vscode.window.createOutputChannel("Rattle");
@@ -56,6 +62,10 @@ const checkDiagnostics = vscode.languages.createDiagnosticCollection("rattle-che
 const states = new Map<string, PackageState>();
 const running = new Map<string, Running & { mode: "check" | "prove" }>();
 const answers = new Map<string, Goal>(); // by uri + code, for the code action
+/** What `status` said of a package, and the last proof of this window with the files it ran on */
+const functions = new Map<string, Status>();
+const proofs = new Map<string, { files: string | undefined; proved: boolean; goals: Goal[] }>();
+const lensesChanged = new vscode.EventEmitter<void>();
 let status: vscode.StatusBarItem;
 let client: LanguageClient | undefined;
 let warnedMissing = false;
@@ -198,7 +208,129 @@ function tell(message: string, explicit: boolean): void {
 function setState(folder: string, s: PackageState): void {
   states.set(folder, s);
   renderStatus();
+  lensesChanged.fire();
 }
+
+/** A file of the package has text in a window that is not on disk */
+function unsaved(folder: string): boolean {
+  return vscode.workspace.textDocuments.some((d) => d.isDirty && /\.(rt|antt|json)$/.test(d.fileName) && d.uri.scheme === "file" && packageFolder(d.uri.fsPath) === folder);
+}
+
+/** Ask `status` again. It reads the source and the verdicts and starts no compiler. An older package has no such command: then no state is shown. */
+async function refreshFunctions(folder: string): Promise<void> {
+  if (!trusted()) {
+    return;
+  }
+  const r = locateCargoRattle(env(), config().get<string>("compilerPath", ""));
+  if (!("found" in r)) {
+    return;
+  }
+  let text = "";
+  const done = await run(r.found, ["status", "--json"], folder, (l) => {
+    if (text.length < 8 << 20) {
+      text += l + "\n";
+    }
+  }, () => undefined).done;
+  const read = done.exitStatus === 0 ? parseStatus(text) : undefined;
+  if (read) {
+    functions.set(folder, read);
+  } else {
+    functions.delete(folder);
+  }
+  lensesChanged.fire();
+}
+
+function stateOf(folder: string, f: FunctionInfo) {
+  const p = proofs.get(folder);
+  const same = p !== undefined && !unsaved(folder) && p.files !== undefined && p.files === snapshot(folder);
+  const full = path.resolve(folder, f.file);
+  return lineState(f, {
+    proving: states.get(folder)?.phase === "proving",
+    changed: p !== undefined && !same,
+    provedHere: same && p.proved && states.get(folder)?.phase === "proved",
+    goals: same ? p.goals.filter((g) => g.declaration === f.short && g.file !== undefined && path.resolve(folder, g.file) === full).length : 0,
+  });
+}
+
+/** The functions that `status` lists for this document, each at the line where it stands now */
+function functionsIn(doc: vscode.TextDocument): { folder: string; f: FunctionInfo; line: number }[] {
+  const folder = packageFolder(doc.uri.fsPath);
+  const known = folder ? functions.get(folder) : undefined;
+  if (!folder || !known) {
+    return [];
+  }
+  const lines = doc.getText().split(/\r?\n/);
+  const out: { folder: string; f: FunctionInfo; line: number }[] = [];
+  for (const f of known.functions) {
+    if (path.resolve(folder, f.file) === path.resolve(doc.uri.fsPath)) {
+      const line = findFunction(lines, f);
+      if (line !== undefined) {
+        out.push({ folder, f, line });
+      }
+    }
+  }
+  return out;
+}
+
+function functionLenses(doc: vscode.TextDocument): vscode.CodeLens[] {
+  const lenses: vscode.CodeLens[] = [];
+  for (const { folder, f, line } of functionsIn(doc)) {
+    const s = stateOf(folder, f);
+    const r = new vscode.Range(line, 0, line, 0);
+    if (f.contract.length > 0 && f.state !== "foreign" && f.short !== "main") {
+      lenses.push(new vscode.CodeLens(r, process.platform === "win32"
+        ? { title: "Prove (needs Linux)", command: "rattle.prove", tooltip: "Say how to prove from this PC" }
+        : { title: "Prove", command: "rattle.prove", tooltip: "Proves the whole package, this function with it" }));
+    }
+    lenses.push(new vscode.CodeLens(r, { title: s.label, command: "rattle.explainFunction", tooltip: s.detail, arguments: [folder, f.name] }));
+  }
+  return lenses;
+}
+
+/** Go to definition and hover, from the names and places that `status` lists. No types: that needs a language server. */
+function namedAt(doc: vscode.TextDocument, pos: vscode.Position): { folder: string; found: FunctionInfo[]; range: vscode.Range } | undefined {
+  const folder = packageFolder(doc.uri.fsPath);
+  const range = doc.getWordRangeAtPosition(pos, /[\p{L}_][\p{L}\p{N}_]*/u);
+  if (!folder || !range) {
+    return undefined;
+  }
+  const line = doc.lineAt(range.start.line).text;
+  const word = doc.getText(range);
+  // a call, `name(` or `name::<`, or the name in `fn name`: not a variable, a field or a method that happens to be called so
+  const before = line.slice(0, range.start.character);
+  if (!/\bfn\s+$/.test(before) && (!/^\s*(\(|::<)/.test(line.slice(range.end.character)) || /(^|[^.])\.\s*$/.test(before))) {
+    return undefined;
+  }
+  const found = (functions.get(folder)?.functions ?? []).filter((f) => f.short === word);
+  return found.length > 0 ? { folder, found, range } : undefined;
+}
+
+const definitions: vscode.DefinitionProvider = {
+  provideDefinition(doc, pos) {
+    const at = namedAt(doc, pos);
+    return at?.found.flatMap((f) => {
+      const full = path.resolve(at.folder, f.file);
+      const uri = vscode.Uri.file(full);
+      return vscode.workspace.getWorkspaceFolder(uri) ? [new vscode.Location(uri, new vscode.Position(Math.max(0, f.line - 1), 0))] : [];
+    });
+  },
+};
+
+const hovers: vscode.HoverProvider = {
+  provideHover(doc, pos) {
+    const at = namedAt(doc, pos);
+    if (!at || at.found.length !== 1) {
+      return undefined; // two functions of this name: we cannot tell which one is meant
+    }
+    const f = at.found[0];
+    const s = stateOf(at.folder, f);
+    const md = new vscode.MarkdownString(undefined, true);
+    md.appendCodeblock(f.name, "rattle");
+    md.appendMarkdown(`${s.label}\n\n`);
+    md.appendText(`${f.contract.length > 0 ? `Contract: ${f.contract.join(", ")}. ` : ""}${s.detail}`);
+    return new vscode.Hover(md, at.range);
+  },
+};
 
 const WINDOWS_NOTE = process.platform === "win32" ? "Proofs need Linux: nothing models Windows, so cargo-rattle prove is for Linux only. Saving still checks the code and its types." : undefined;
 
@@ -388,6 +520,21 @@ class AnswerActions implements vscode.CodeActionProvider {
       const g = answers.get(`${doc.uri.toString()}|${d.code}`);
       const answer = g?.paste.find((p) => p.purpose === "answer");
       const tactic = g?.paste.find((p) => p.purpose === "default_tactic");
+      const folder = packageFolder(doc.uri.fsPath);
+      // one crate only: with two, the text does not say whose proofs/Lib.antt it means
+      if (folder && (functions.get(folder)?.crates ?? 1) <= 1) {
+        for (const [title, p] of [
+          ["Add the answer to proofs/Lib.antt", answer],
+          ["Turn on the default tactic in proofs/Lib.antt", tactic],
+        ] as const) {
+          if (p) {
+            const a = new vscode.CodeAction(title, vscode.CodeActionKind.QuickFix);
+            a.diagnostics = [d];
+            a.command = { command: "rattle.addToProofs", title, arguments: [folder, p.purpose, p.text] };
+            actions.push(a);
+          }
+        }
+      }
       for (const [title, p] of [
         ["Copy the text that answers this goal (paste it into proofs/)", answer],
         ["Copy the default tactic line (paste it into proofs/Lib.antt)", tactic],
@@ -464,6 +611,12 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
       out.appendLine("[more output is not kept here]");
     }
   };
+  // the files that this proof reads: "proved" is said for these and no others
+  const files = mode === "prove" ? snapshot(folder) : undefined;
+  if (mode === "prove") {
+    proofs.delete(folder);
+    lensesChanged.fire();
+  }
   const handle = run(
     cmd,
     args,
@@ -575,10 +728,16 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
     await publish(folder, checkDiagnostics, [], []);
   }
 
+  const moved = mode === "prove" && (files === undefined || files !== snapshot(folder) || unsaved(folder));
+  if (mode === "prove") {
+    proofs.set(folder, { files, proved: !cutOff && verdict === "proved", goals });
+  }
   if (cutOff) {
     setState(folder, { phase: "refused", goals: goals.length, errors: errorCount, note: cutOff });
   } else if (mode === "prove") {
-    if (verdict === "proved") {
+    if (verdict === "proved" && moved) {
+      setState(folder, { phase: "unproved", goals: 0, errors: 0, note: "Files changed while the proof ran. Prove again." });
+    } else if (verdict === "proved") {
       setState(folder, { phase: "proved", goals: 0, errors: 0 });
     } else {
       setState(folder, { phase: "refused", goals: goals.length, errors: errorCount, note: verdict === "timed_out" ? "A step ran for more than an hour." : undefined });
@@ -589,6 +748,7 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
   } else {
     setState(folder, { phase: "refused", goals: 0, errors: Math.max(errorCount, 1) });
   }
+  await refreshFunctions(folder);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -733,6 +893,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
       return;
     }
     const f = packageFolder(uri.fsPath);
+    lensesChanged.fire();
     if (f && states.get(f)?.phase === "proved") {
       setState(f, { phase: "unproved", goals: 0, errors: 0, note: "Files changed since the last proof." });
     }
@@ -755,6 +916,59 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     }
     await vscode.workspace.saveAll(false);
     await runPackage(f, "prove", true);
+  };
+
+  const refreshActive = () => {
+    const d = vscode.window.activeTextEditor?.document;
+    const f = d && folderOf(d);
+    if (f) {
+      void refreshFunctions(f);
+    }
+  };
+
+  /** Proofs are for Linux. Say what this PC has; a program starts only when the person picks a button that says so. */
+  const proveOnWindows = async () => {
+    const message = windowsHelp(linuxHere(env(), process.env.SystemRoot ?? "C:\\Windows"));
+    shown.push(message);
+    const reopen = "Reopen in WSL";
+    const install = "Open the install page";
+    const canReopen = (await vscode.commands.getCommands(true)).includes("remote-wsl.reopenInWSL");
+    const pick = await vscode.window.showInformationMessage(message, ...(canReopen ? [reopen, install] : [install]));
+    if (pick === reopen) {
+      await vscode.commands.executeCommand("remote-wsl.reopenInWSL");
+    } else if (pick === install) {
+      await vscode.env.openExternal(vscode.Uri.parse(INSTALL_URL));
+    }
+  };
+
+  const addToProofs = async (folder: string, purpose: string, text: string) => {
+    if (!trusted()) {
+      return;
+    }
+    const uri = vscode.Uri.file(path.join(folder, "proofs", "Lib.antt"));
+    let doc: vscode.TextDocument | undefined;
+    try {
+      await vscode.workspace.fs.stat(uri);
+      doc = await vscode.workspace.openTextDocument(uri);
+    } catch {
+      doc = undefined;
+    }
+    const old = doc?.getText() ?? "";
+    const next = purpose === "default_tactic" ? addTactic(old, text) : addAnswer(old, text);
+    if (next === undefined) {
+      shown.push("proofs: already there");
+      void vscode.window.showInformationMessage("proofs/Lib.antt already has this. Prove again.");
+      return;
+    }
+    const edit = new vscode.WorkspaceEdit();
+    if (doc) {
+      edit.replace(uri, new vscode.Range(doc.positionAt(0), doc.positionAt(old.length)), next);
+    } else {
+      edit.createFile(uri, { contents: Buffer.from(next, "utf8"), ignoreIfExists: true });
+    }
+    await vscode.workspace.applyEdit(edit);
+    // shown beside the code, so that the person sees what was written; the edit can be undone there
+    await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(uri), { viewColumn: vscode.ViewColumn.Beside, preserveFocus: false });
   };
 
   const runProgram = async () => {
@@ -788,7 +1002,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
   };
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("rattle.prove", () => prove()),
+    vscode.commands.registerCommand("rattle.prove", () => (process.platform === "win32" ? proveOnWindows() : prove())),
+    vscode.commands.registerCommand("rattle.explainFunction", (folder: string, name: string) => {
+      const f = functions.get(folder)?.functions.find((x) => x.name === name);
+      if (f) {
+        const s = stateOf(folder, f);
+        const message = `${f.name}: ${s.label.replace(/^\$\([^)]*\)\s*/, "")}. ${s.detail}`;
+        shown.push(plain(message));
+        void vscode.window.showInformationMessage(plain(message));
+        if (s.mark === "open") {
+          void vscode.commands.executeCommand("workbench.actions.view.problems");
+        }
+      }
+    }),
+    vscode.commands.registerCommand("rattle.addToProofs", addToProofs),
+    vscode.languages.registerDefinitionProvider({ language: "rattle", scheme: "file" }, definitions),
+    vscode.languages.registerHoverProvider({ language: "rattle", scheme: "file" }, hovers),
     vscode.commands.registerCommand("rattle.check", async () => {
       const f = packageOfActive();
       if (!f) {
@@ -804,12 +1033,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
       tellMissing(m);
     }),
     vscode.commands.registerCommand("rattle.explainNoPackage", explainNoPackage),
+    lensesChanged,
     vscode.languages.registerCodeLensProvider({ language: "rattle", scheme: "file" }, {
+      onDidChangeCodeLenses: lensesChanged.event,
       provideCodeLenses(doc) {
         if (!trusted() || !packageFolder(doc.uri.fsPath)) {
           return [];
         }
-        const lenses: vscode.CodeLens[] = [];
+        const lenses: vscode.CodeLens[] = functionLenses(doc);
         for (let i = 0; i < doc.lineCount; i++) {
           if (/^\s*(pub\s+)?fn\s+main\s*\(/.test(doc.lineAt(i).text)) {
             const r = new vscode.Range(i, 0, i, 0);
@@ -843,8 +1074,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     vscode.languages.registerCodeActionsProvider({ language: "rattle" }, new AnswerActions(), {
       providedCodeActionKinds: [vscode.CodeActionKind.QuickFix],
     }),
-    vscode.window.onDidChangeActiveTextEditor(() => {
+    vscode.window.onDidChangeActiveTextEditor((e) => {
       refreshCompiler();
+      const f = e && folderOf(e.document);
+      if (f && !functions.has(f)) {
+        void refreshFunctions(f);
+      }
     }),
     vscode.workspace.onDidSaveTextDocument((doc) => {
       const f = folderOf(doc);
@@ -855,11 +1090,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
         void runPackage(f, "prove");
       } else if (doc.languageId === "rattle" && config().get<boolean>("checkOnSave", true)) {
         void runPackage(f, "check");
+      } else {
+        void refreshFunctions(f);
       }
     }),
     vscode.workspace.onDidChangeTextDocument((e) => {
       const f = folderOf(e.document);
       const s = f ? states.get(f) : undefined;
+      if (f && e.contentChanges.length > 0) {
+        lensesChanged.fire();
+      }
       if (f && s?.phase === "proved" && e.contentChanges.length > 0 && /\.(rt|antt)$/.test(e.document.fileName)) {
         setState(f, { phase: "unproved", goals: 0, errors: 0, note: "Edited since the last proof." });
       }
@@ -875,6 +1115,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     }),
     vscode.workspace.onDidGrantWorkspaceTrust(() => {
       renderStatus();
+      refreshActive();
       void startAntt(context);
       void refreshFormatter();
     }),
@@ -882,6 +1123,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
   );
 
   refreshCompiler();
+  refreshActive();
   void startAntt(context);
   void refreshFormatter();
 
@@ -899,6 +1141,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     runs: () => runCount,
     runTaskCount: () => runTasks,
     messages: () => [...shown],
+    refreshFunctions,
   };
 }
 

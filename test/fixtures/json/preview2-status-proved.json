@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "package": {
+    "name": "max_proved",
+    "version": "0.1.0"
+  },
+  "summary": {
+    "proved": 1,
+    "proved-up-to": 0,
+    "unproved": 0,
+    "no-contract": 1,
+    "foreign": 0,
+    "not-compiled": 0,
+    "tests": 0
+  },
+  "assumptions": [],
+  "rests_on": "the compiler, the proof checker and the standard library's contracts (rattle/docs/THREAT_MODEL.md)",
+  "crates": [
+    {
+      "name": "max_proved",
+      "package": "max_proved",
+      "kind": "bin",
+      "state": "proved",
+      "why": "covered by the verdict of `max_proved`",
+      "files": 1,
+      "macros": 0,
+      "problems": [],
+      "functions": [
+        {
+          "name": "max_proved::max",
+          "file": "src/main.rt",
+          "line": 3,
+          "state": "proved",
+          "contract": [
+            "ensures",
+            "total"
+          ],
+          "notes": []
+        },
+        {
+          "name": "max_proved::main",
+          "file": "src/main.rt",
+          "line": 11,
+          "state": "no-contract",
+          "contract": [],
+          "notes": [
+            "unconfined"
+          ]
+        }
+      ]
+    }
+  ]
+}
