@@ -106,10 +106,13 @@ test("a changed byte, a new file or a removed one changes the snapshot; target/ 
 
 test("Windows: says what this PC has, and looks at files only", () => {
   const env = (files: string[]) => ({ platform: "win32" as const, home: "C:\\Users\\a", pathEntries: ["", "rel", "C:\\d"], isFile: (p: string) => files.includes(p), isDir: () => false });
-  assert.deepEqual(linuxHere(env([]), "C:\\Windows"), { wsl: false, docker: false });
-  assert.deepEqual(linuxHere(env(["C:\\Windows\\System32\\wsl.exe", "C:\\d\\docker.exe"]), "C:\\Windows"), { wsl: true, docker: true });
-  assert.deepEqual(linuxHere(env(["rel\\docker.exe", "docker.exe"]), "C:\\Windows"), { wsl: false, docker: false });
-  assert.match(windowsHelp({ wsl: true, docker: false }), /nothing was started\. WSL is on this PC/);
+  const pf = "C:\\Program Files";
+  assert.deepEqual(linuxHere(env([]), pf), { wsl: false, docker: false });
+  // the program that every Windows has, also without WSL, is no sign of it
+  assert.deepEqual(linuxHere(env(["C:\\Windows\\System32\\wsl.exe"]), pf), { wsl: false, docker: false });
+  assert.deepEqual(linuxHere(env([pf + "\\WSL\\wsl.exe", "C:\\d\\docker.exe"]), pf), { wsl: true, docker: true });
+  assert.deepEqual(linuxHere(env(["rel\\docker.exe", "docker.exe"]), pf), { wsl: false, docker: false });
+  assert.match(windowsHelp({ wsl: true, docker: false }), /nothing was started\. WSL is installed on this PC/);
   assert.doesNotMatch(windowsHelp({ wsl: true, docker: false }), /Docker/);
   assert.match(windowsHelp({ wsl: false, docker: false }), /To prove, use Linux/);
 });

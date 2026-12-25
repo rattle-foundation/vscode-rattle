@@ -837,7 +837,62 @@ async function moved(): Promise<void> {
   assert.equal((await lenses(ed.document)).some((l) => l.includes("$(pass)")), false);
 }
 
+// Windows: Prove says how to prove and starts nothing; "Reopen in WSL" is offered only where the command of the WSL extension
+// is there, and calls it. The notification cannot be clicked from a test, so the call that shows it is watched.
+async function windowsProve(): Promise<void> {
+  const ed = await open("src/main.rt");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  const f = folder();
+  await a.refreshFunctions(f);
+  await lensesSay(ed.document, ["4 Prove (needs Linux)", "4 $(circle-outline) Not proved"], "the lens on Windows");
+  const asked: { message: string; items: string[] }[] = [];
+  let pick: string | undefined;
+  const real = vscode.window.showInformationMessage;
+  (vscode.window as { showInformationMessage: unknown }).showInformationMessage = (message: string, ...items: string[]) => {
+    asked.push({ message, items });
+    return Promise.resolve(pick);
+  };
+  const calls: unknown[][] = [];
+  try {
+    const before = a.runs();
+    if (process.env.RATTLE_E2E_ALSO) {
+      // with the real WSL extension loaded and not yet used: the button is offered. It is not picked: there is no WSL here.
+      assert.ok(vscode.extensions.getExtension("ms-vscode-remote.remote-wsl"), "the WSL extension is loaded");
+      await vscode.commands.executeCommand("rattle.prove");
+      console.log("windows prove with the WSL extension: " + JSON.stringify(asked));
+      assert.deepEqual(asked[0].items, ["Reopen in WSL", "Open the install page"]);
+      assert.equal(a.runs(), before);
+      return;
+    }
+    const had = (await vscode.commands.getCommands(true)).includes("remote-wsl.reopenInWSL");
+    assert.equal(had, false, "no WSL extension in this window");
+    await vscode.commands.executeCommand("rattle.prove");
+    console.log("windows prove: " + JSON.stringify(asked));
+    assert.equal(asked.length, 1, "the message came");
+    assert.match(asked[0].message, /^Rattle proves on Linux only, so nothing was started\./);
+    assert.equal(/WSL is installed/.test(asked[0].message), fs.existsSync(path.join(process.env.ProgramFiles!, "WSL", "wsl.exe")));
+    assert.deepEqual(asked[0].items, ["Open the install page"]);
+    assert.equal(a.runs(), before, "nothing was started");
+    // a stand-in for the command of the WSL extension, which records what it is called with
+    const stand = vscode.commands.registerCommand("remote-wsl.reopenInWSL", (...args: unknown[]) => void calls.push(args));
+    pick = "Reopen in WSL";
+    await vscode.commands.executeCommand("rattle.prove");
+    await waitFor("the call", () => calls.length > 0, 5000);
+    stand.dispose();
+    assert.deepEqual(asked[1].items, ["Reopen in WSL", "Open the install page"]);
+    assert.deepEqual(calls, [[]], "called once, with no argument: the open folder");
+    assert.equal(a.runs(), before);
+  } finally {
+    (vscode.window as { showInformationMessage: unknown }).showInformationMessage = real;
+  }
+  await vscode.commands.executeCommand("rattle.prove");
+  await sleep(1500);
+  await shot("windows-prove", true);
+}
+
 const suites: Record<string, () => Promise<void>> = {
+  "win-prove": windowsProve,
   functions,
   moved,
   "walk-offline": walkOffline,

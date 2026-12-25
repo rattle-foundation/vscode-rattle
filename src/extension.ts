@@ -949,11 +949,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
       explainNoPackage();
       return;
     }
-    const message = windowsHelp(linuxHere(env(), process.env.SystemRoot ?? "C:\\Windows"));
+    const message = windowsHelp(linuxHere(env(), process.env.ProgramFiles ?? "C:\\Program Files"));
     shown.push(message);
     const reopen = "Reopen in WSL";
     const install = "Open the install page";
-    const canReopen = (await vscode.commands.getCommands(true)).includes("remote-wsl.reopenInWSL");
+    // the WSL extension registers its command only once it has started, so ask for the extension, not only for the command
+    const canReopen = vscode.extensions.getExtension("ms-vscode-remote.remote-wsl") !== undefined
+      || (await vscode.commands.getCommands(true)).includes("remote-wsl.reopenInWSL");
     // not awaited: the command ends now, and a button is followed when the person picks one
     void vscode.window.showInformationMessage(message, ...(canReopen ? [reopen, install] : [install])).then((pick) => {
       if (pick === reopen) {

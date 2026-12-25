@@ -8,9 +8,13 @@ export interface Linux {
   docker: boolean;
 }
 
-export function linuxHere(env: Env, systemRoot: string): Linux {
+/**
+ * Windows has `System32\\wsl.exe` also where WSL was never installed: it only says how to install it. WSL that was installed
+ * (`wsl --install`) has its own program under `Program Files\\WSL`.
+ */
+export function linuxHere(env: Env, programFiles: string): Linux {
   return {
-    wsl: env.isFile(path.win32.join(systemRoot, "System32", "wsl.exe")),
+    wsl: env.isFile(path.win32.join(programFiles, "WSL", "wsl.exe")),
     docker: env.pathEntries.some((d) => d !== "" && path.win32.isAbsolute(d) && env.isFile(path.win32.join(d, "docker.exe"))),
   };
 }
@@ -18,7 +22,7 @@ export function linuxHere(env: Env, systemRoot: string): Linux {
 export function windowsHelp(l: Linux): string {
   const ways: string[] = [];
   if (l.wsl) {
-    ways.push("WSL is on this PC: with a Linux distribution in it, open this folder there and install Rattle for Linux inside it.");
+    ways.push("WSL is installed on this PC: with a Linux distribution in it, open this folder there and install Rattle for Linux inside it.");
   }
   if (l.docker) {
     ways.push("Docker is on this PC: you can also run the Linux package in a Linux container.");

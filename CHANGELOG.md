@@ -10,7 +10,7 @@
 - A file that changes while a proof runs no longer ends as *proved*.
 - The proof files of a package no longer show an error about a missing AnTT project file.
 
-The states, definition and hover need a Rattle package with `cargo-rattle status` (preview 2 has it).
+**Which Rattle.** Everything above works with preview 2, and none of it needs preview 3. Two things that the extension already read need preview 3: the values that break a goal in your own names (with a run of the function on them, where `prove` can), and the errors of `check` as data. With preview 2 the values come as the compiler writes them, and the errors of `check` are read from its text.
 
 ## 0.2.0
 
