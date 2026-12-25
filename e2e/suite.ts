@@ -891,7 +891,28 @@ async function windowsProve(): Promise<void> {
   await shot("windows-prove", true);
 }
 
+/**
+ * A file event can arrive late, or for a write that changed nothing (a slow machine, a save of the same text): "proved" stays
+ * then, and ends with the first real change.
+ */
+async function touched(): Promise<void> {
+  const ed = await open("src/main.rt");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  const f = folder();
+  await a.prove(f);
+  assert.equal(a.state(f)?.phase, "proved");
+  const file = path.join(f, "src", "main.rt");
+  fs.writeFileSync(file, fs.readFileSync(file));
+  await sleep(5000);
+  assert.equal(a.state(f)?.phase, "proved", "the same bytes written again: " + JSON.stringify(a.state(f)));
+  await lensesSay(ed.document, ["3 $(pass) Proved"], "still proved");
+  fs.appendFileSync(file, "// more\n");
+  await waitFor("a real change ends it", () => a.state(f)?.phase === "unproved", 30000);
+}
+
 const suites: Record<string, () => Promise<void>> = {
+  touched,
   "win-prove": windowsProve,
   functions,
   moved,

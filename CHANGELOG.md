@@ -8,6 +8,7 @@
 - **Go to definition and hover** on the name of a function, from what `cargo-rattle status` lists. They know names and contracts, not types.
 - **On Windows**, *Prove* says that proofs need Linux and whether WSL or Docker is on this PC. It starts nothing.
 - A file that changes while a proof runs no longer ends as *proved*.
+- *Proved* stays when a file is written again with the same text, or when the word of an earlier write arrives late. 0.2.0 showed *not proved* then.
 - The proof files of a package no longer show an error about a missing AnTT project file.
 
 **Which Rattle.** Everything above works with preview 2, and none of it needs preview 3. Two things that the extension already read need preview 3: the values that break a goal in your own names (with a run of the function on them, where `prove` can), and the errors of `check` as data. With preview 2 the values come as the compiler writes them, and the errors of `check` are read from its text.

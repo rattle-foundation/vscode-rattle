@@ -240,6 +240,20 @@ async function refreshFunctions(folder: string): Promise<void> {
   lensesChanged.fire();
 }
 
+/** The files on disk are the ones that the last proof of this window read */
+function filesProved(folder: string): boolean {
+  const files = proofs.get(folder)?.files;
+  return files !== undefined && files === snapshot(folder);
+}
+
+function sameAsDisk(doc: vscode.TextDocument): boolean {
+  try {
+    return fs.readFileSync(doc.uri.fsPath, "utf8").replace(/^\uFEFF/, "") === doc.getText();
+  } catch {
+    return false;
+  }
+}
+
 /** The files of a package as they are now, read once for all the functions that are shown together */
 function filesNow(folder: string): () => string | undefined {
   let read: { files: string | undefined } | undefined;
@@ -911,7 +925,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     }
     const f = packageFolder(uri.fsPath);
     lensesChanged.fire();
-    if (f && states.get(f)?.phase === "proved") {
+    // An event can come late, after the proof that already read this write, or for a write that changed nothing: what
+    // ends "proved" is that the files are not the ones that were proved.
+    if (f && states.get(f)?.phase === "proved" && !filesProved(f)) {
       setState(f, { phase: "unproved", goals: 0, errors: 0, note: "Files changed since the last proof." });
     }
   };
@@ -1125,7 +1141,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
       if (f && e.contentChanges.length > 0) {
         lensesChanged.fire();
       }
-      if (f && s?.phase === "proved" && e.contentChanges.length > 0 && /\.(rt|antt)$/.test(e.document.fileName)) {
+      // a window that reads a file again from disk also reports a change: then its text is the file's, and the file is as proved
+      if (f && s?.phase === "proved" && e.contentChanges.length > 0 && /\.(rt|antt)$/.test(e.document.fileName)
+        && !(sameAsDisk(e.document) && filesProved(f))) {
         setState(f, { phase: "unproved", goals: 0, errors: 0, note: "Edited since the last proof." });
       }
     }),
