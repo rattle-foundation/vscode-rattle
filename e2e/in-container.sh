@@ -38,6 +38,13 @@ cat > "$HOME/shim-nofmt/cargo-rattle" <<SH
 if [ "\$1" = --help ]; then $PKG/cargo-rattle --help | sed 's/fmt,//g'; exit 0; fi
 exec $PKG/cargo-rattle "\$@"
 SH
+mkdir -p "$HOME/shim-wait"
+cat > "$HOME/shim-wait/cargo-rattle" <<SH
+#!/bin/bash
+# a proof that waits before it starts, so that a test can write a file meanwhile; it reads the files first
+if [ "\$1" = prove ] && [ "\$2" != --help ]; then $PKG/cargo-rattle "\$@"; e=\$?; sleep 15; exit \$e; fi
+exec $PKG/cargo-rattle "\$@"
+SH
 for p in cargo-rattle antt; do
 cat > "$HOME/shim-mark/$p" <<SH
 #!/bin/bash
@@ -59,10 +66,20 @@ run() { # SUITE THEME WORKSPACE-NAME|none PKG [ENV=VALUE...]
   echo "== $suite ($theme)"
   rm -f /tmp/shim-ran
   local target=none; [ "$ws" != none ] && target="$HOME/ws/$ws"
+  # the whole output is kept: a failure is read from it, and a run past its limit says so
+  local log="$SHOTS/$suite-$theme.log" limit=${SUITE_LIMIT:-600} e=0 began=$SECONDS
   ( export RATTLE_PKG="$pkg"; for kv in "$@"; do export "$kv"; done
-    timeout 300 xvfb-run -a -s "-screen 0 2800x1700x24" node out/e2e/e2e/run.js "$suite" "$target" "$theme" 2>&1 \
-      | grep -v -E "dbus|Fontconfig|libva|MESA|GLib|Gtk|Failed to fetch" | grep -E -A6 "^e2e |check diag|antt diagnostics|rror|expected|actual|timed out|assert|SIG" | head -40
-    exit "${PIPESTATUS[0]}" )
+    exec timeout -k 10 "$limit" xvfb-run -a -s "-screen 0 2800x1700x24" node out/e2e/e2e/run.js "$suite" "$target" "$theme" ) > "$log" 2>&1 || e=$?
+  grep -v -E "dbus|Fontconfig|libva|MESA|GLib|Gtk|Failed to fetch" "$log" | grep -E -A6 "^e2e |check diag|antt diagnostics|rror|expected|actual|timed out|assert|SIG" | head -40
+  echo "$suite ($theme): $((SECONDS - began)) s of $limit s, exit $e"
+  if [ $e != 0 ]; then
+    [ $e = 124 ] && echo "TIME LIMIT: $suite ($theme) was stopped after $limit s"
+    echo "FAILED; the end of $log:"
+    grep -v -E "dbus|Fontconfig|libva|MESA|GLib|Gtk|^\s+at |getaddrinfo|errno|syscall|hostname|^\s+code:" "$log" | tail -40
+    # a stopped run leaves its VS Code behind, which then writes into the next suite's workspace
+    pkill -9 -f '\.vscode-test/vscode-' 2>/dev/null; sleep 2
+  fi
+  return $e
 }
 
 # A window that is not trusted, and the same window trusted: what each of them starts. The real VS Code binary, driven by keys.
@@ -98,7 +115,7 @@ JSON
   return 0
 }
 
-want=("$@"); [ ${#want[@]} = 0 ] && want=(refused:dark refused:light proved:dark proved:light antt-goal:dark antt-goal:light check-error:dark empty:dark loose:dark no-compiler:dark no-json:dark old-package:dark slow:dark dirty:dark format-standin:dark format-none:dark format-real:dark trust:dark trust-ws:dark)
+want=("$@"); [ ${#want[@]} = 0 ] && want=(refused:dark refused:light proved:dark proved:light antt-goal:dark antt-goal:light check-error:dark empty:dark loose:dark no-compiler:dark no-json:dark old-package:dark slow:dark dirty:dark format-standin:dark format-none:dark format-real:dark functions:dark functions:light moved:dark touched:dark trust:dark trust-ws:dark)
 rc=0
 for w in "${want[@]}"; do
   s=${w%%:*}; t=${w##*:}
@@ -114,6 +131,9 @@ for w in "${want[@]}"; do
     old-package) fresh a max-proved;   run $s $t a "$HOME/oldpkg" ;;
     slow)        fresh a max-proved;   run $s $t a "$HOME/shim-slow" ;;
     dirty)       fresh a max-proved;   run $s $t a "$PKG" ;;
+    functions)   fresh a max-proved; rm -rf "$HOME/ws/a/proofs" "$HOME/ws/a/target"; run $s $t a "$PKG" ;;
+    moved)       fresh a max-proved;   run $s $t a "$HOME/shim-wait" ;;
+    touched)     fresh a max-proved;   run $s $t a "$PKG" ;;
     format-standin) fresh a max-proved; run $s $t a "$HOME/shim-fmt" ;;
     format-none) fresh a max-proved;   run $s $t a "$HOME/shim-nofmt" ;;
     format-real) fresh a max-proved;   run $s $t a "$PKG" ;;

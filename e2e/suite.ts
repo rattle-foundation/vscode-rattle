@@ -19,6 +19,7 @@ interface Api {
   runs(): number;
   runTaskCount(): number;
   messages(): string[];
+  refreshFunctions(folder: string): Promise<void>;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -717,7 +718,204 @@ async function walkOffline(): Promise<void> {
   await a.check(folder());
 }
 
+// ---------------------------------------------------------------------------------------------
+// The state above each function, the two quick fixes, definition and hover: max without proofs/
+// ---------------------------------------------------------------------------------------------
+
+async function lenses(doc: vscode.TextDocument): Promise<string[]> {
+  const found = (await vscode.commands.executeCommand<vscode.CodeLens[]>("vscode.executeCodeLensProvider", doc.uri, 100)) ?? [];
+  return found.map((l) => `${l.range.start.line + 1} ${l.command?.title ?? "?"}`);
+}
+
+async function lensesSay(doc: vscode.TextDocument, want: string[], what: string): Promise<void> {
+  let seen: string[] = [];
+  try {
+    await waitFor(what, async () => {
+      seen = await lenses(doc);
+      return want.every((w) => seen.includes(w));
+    }, 30000);
+  } catch (e) {
+    throw new Error(`${String(e)}: ${JSON.stringify(seen)}`);
+  }
+}
+
+async function actionAt(uri: vscode.Uri, title: string): Promise<vscode.Command> {
+  for (const d of vscode.languages.getDiagnostics(uri).filter((x) => x.source === "rattle")) {
+    const found = (await vscode.commands.executeCommand<vscode.CodeAction[]>("vscode.executeCodeActionProvider", uri, d.range)) ?? [];
+    const a = found.find((x) => x.title === title);
+    if (a?.command) {
+      return a.command;
+    }
+  }
+  throw new Error(`no quick fix "${title}"`);
+}
+
+async function functions(): Promise<void> {
+  const ed = await open("src/main.rt");
+  const doc = ed.document;
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  const f = folder();
+  await a.refreshFunctions(f);
+  await lensesSay(doc, ["3 Prove", "3 $(circle-outline) Not proved", "11 $(circle-slash) No contract"], "the states before a proof");
+  await a.prove(f);
+  await lensesSay(doc, ["3 $(error) 2 open goals", "11 $(circle-slash) No contract"], "the open goals");
+  await vscode.commands.executeCommand("workbench.actions.view.problems");
+  await sleep(1500);
+  await shot("state-open");
+
+  // the answer of the first goal, as the compiler prints it, into a proofs/Lib.antt that is not there yet
+  const lib = path.join(f, "proofs", "Lib.antt");
+  assert.equal(fs.existsSync(lib), false);
+  let c = await actionAt(doc.uri, "Add the answer to proofs/Lib.antt");
+  await vscode.commands.executeCommand(c.command, ...(c.arguments ?? []));
+  await vscode.workspace.saveAll(false);
+  assert.match(fs.readFileSync(lib, "utf8"), /^from RattleGenerated\.Prelude use ThisTarget\nmod proofs /);
+  await open("src/main.rt");
+  await a.prove(f);
+  // the compiler still lists both goals until each has its answer: the second goes into the same file, `from` lines at the top
+  c = await actionAt(doc.uri, "Add the answer to proofs/Lib.antt");
+  await vscode.commands.executeCommand(c.command, ...(c.arguments ?? []));
+  await vscode.workspace.saveAll(false);
+  assert.equal(fs.readFileSync(lib, "utf8").match(/^pub max-returns-clause/gm)?.length, 2, fs.readFileSync(lib, "utf8"));
+  await open("src/main.rt");
+  await a.prove(f);
+  console.log("lib after two answers: " + a.state(f)?.phase + "\n" + fs.readFileSync(lib, "utf8"));
+  assert.equal(a.state(f)?.phase, "proved", "two answers");
+  // and the other quick fix, on a fresh package without proofs: the default tactic alone
+  fs.rmSync(path.join(f, "proofs"), { recursive: true });
+  await sleep(1000);
+  await a.prove(f);
+  c = await actionAt(doc.uri, "Turn on the default tactic in proofs/Lib.antt");
+  await vscode.commands.executeCommand(c.command, ...(c.arguments ?? []));
+  await vscode.workspace.saveAll(false);
+  await open("src/main.rt");
+  await a.prove(f);
+  assert.equal(a.state(f)?.phase, "proved", fs.readFileSync(lib, "utf8"));
+  await lensesSay(doc, ["3 $(pass) Proved", "11 $(circle-slash) No contract"], "proved");
+  await vscode.commands.executeCommand("workbench.action.closeOtherEditors");
+  await vscode.commands.executeCommand("workbench.action.closePanel");
+  await vscode.commands.executeCommand("workbench.action.editorLayoutSingle");
+  await open("src/main.rt");
+  await sleep(1500);
+  await shot("state-proved");
+  assert.equal(a.anttRunning(), true);
+  assert.deepEqual(vscode.languages.getDiagnostics(vscode.Uri.file(lib)).map((d) => d.message), [], "no red error on the file that the quick fix wrote");
+
+  // go to definition and hover, from the call on line 12
+  const call = new vscode.Position(11, doc.lineAt(11).text.indexOf("max(3") + 1);
+  const where = await vscode.commands.executeCommand<vscode.Location[]>("vscode.executeDefinitionProvider", doc.uri, call);
+  assert.deepEqual(where.map((w) => [path.basename(w.uri.fsPath), w.range.start.line + 1]), [["main.rt", 3]]);
+  const hover = await vscode.commands.executeCommand<vscode.Hover[]>("vscode.executeHoverProvider", doc.uri, call);
+  const said = hover.flatMap((h) => h.contents.map((x) => (x as vscode.MarkdownString).value)).join("\n");
+  assert.match(said, /max_proved::max/);
+  assert.match(said, /Proved/);
+  assert.match(said, /ensures/);
+
+  // one character more, not saved: no function of the package is shown as proved
+  await vscode.window.activeTextEditor!.edit((b) => b.insert(new vscode.Position(0, 0), "// changed\n"));
+  await lensesSay(doc, ["4 $(history) Changed since the last proof"], "stale after an edit");
+  assert.equal((await lenses(doc)).some((l) => l.includes("$(pass)")), false);
+  await sleep(1500);
+  await shot("state-changed");
+  await vscode.commands.executeCommand("workbench.action.files.revert");
+}
+
+/** A file is saved while the proof runs (the shim waits 15 s first): the verdict is not for the text on the screen */
+async function moved(): Promise<void> {
+  const ed = await open("src/main.rt");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  const f = folder();
+  const proving = a.prove(f);
+  await sleep(5000);
+  fs.appendFileSync(path.join(f, "src", "main.rt"), "\n// written while the proof ran\n");
+  await proving;
+  assert.equal(a.state(f)?.phase, "unproved", JSON.stringify(a.state(f)));
+  assert.match(a.state(f)?.note ?? "", /changed while the proof ran/);
+  await sleep(1000);
+  assert.equal((await lenses(ed.document)).some((l) => l.includes("$(pass)")), false);
+}
+
+// Windows: Prove says how to prove and starts nothing; "Reopen in WSL" is offered only where the command of the WSL extension
+// is there, and calls it. The notification cannot be clicked from a test, so the call that shows it is watched.
+async function windowsProve(): Promise<void> {
+  const ed = await open("src/main.rt");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  const f = folder();
+  await a.refreshFunctions(f);
+  await lensesSay(ed.document, ["4 Prove (needs Linux)", "4 $(circle-outline) Not proved"], "the lens on Windows");
+  const asked: { message: string; items: string[] }[] = [];
+  let pick: string | undefined;
+  const real = vscode.window.showInformationMessage;
+  (vscode.window as { showInformationMessage: unknown }).showInformationMessage = (message: string, ...items: string[]) => {
+    asked.push({ message, items });
+    return Promise.resolve(pick);
+  };
+  const calls: unknown[][] = [];
+  try {
+    const before = a.runs();
+    if (process.env.RATTLE_E2E_ALSO) {
+      // with the real WSL extension loaded and not yet used: the button is offered. It is not picked: there is no WSL here.
+      assert.ok(vscode.extensions.getExtension("ms-vscode-remote.remote-wsl"), "the WSL extension is loaded");
+      await vscode.commands.executeCommand("rattle.prove");
+      console.log("windows prove with the WSL extension: " + JSON.stringify(asked));
+      assert.deepEqual(asked[0].items, ["Reopen in WSL", "Open the install page"]);
+      assert.equal(a.runs(), before);
+      return;
+    }
+    const had = (await vscode.commands.getCommands(true)).includes("remote-wsl.reopenInWSL");
+    assert.equal(had, false, "no WSL extension in this window");
+    await vscode.commands.executeCommand("rattle.prove");
+    console.log("windows prove: " + JSON.stringify(asked));
+    assert.equal(asked.length, 1, "the message came");
+    assert.match(asked[0].message, /^Rattle proves on Linux only, so nothing was started\./);
+    assert.equal(/WSL is installed/.test(asked[0].message), fs.existsSync(path.join(process.env.ProgramFiles!, "WSL", "wsl.exe")));
+    assert.deepEqual(asked[0].items, ["Open the install page"]);
+    assert.equal(a.runs(), before, "nothing was started");
+    // a stand-in for the command of the WSL extension, which records what it is called with
+    const stand = vscode.commands.registerCommand("remote-wsl.reopenInWSL", (...args: unknown[]) => void calls.push(args));
+    pick = "Reopen in WSL";
+    await vscode.commands.executeCommand("rattle.prove");
+    await waitFor("the call", () => calls.length > 0, 5000);
+    stand.dispose();
+    assert.deepEqual(asked[1].items, ["Reopen in WSL", "Open the install page"]);
+    assert.deepEqual(calls, [[]], "called once, with no argument: the open folder");
+    assert.equal(a.runs(), before);
+  } finally {
+    (vscode.window as { showInformationMessage: unknown }).showInformationMessage = real;
+  }
+  await vscode.commands.executeCommand("rattle.prove");
+  await sleep(1500);
+  await shot("windows-prove", true);
+}
+
+/**
+ * A file event can arrive late, or for a write that changed nothing (a slow machine, a save of the same text): "proved" stays
+ * then, and ends with the first real change.
+ */
+async function touched(): Promise<void> {
+  const ed = await open("src/main.rt");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  const f = folder();
+  await a.prove(f);
+  assert.equal(a.state(f)?.phase, "proved");
+  const file = path.join(f, "src", "main.rt");
+  fs.writeFileSync(file, fs.readFileSync(file));
+  await sleep(5000);
+  assert.equal(a.state(f)?.phase, "proved", "the same bytes written again: " + JSON.stringify(a.state(f)));
+  await lensesSay(ed.document, ["3 $(pass) Proved"], "still proved");
+  fs.appendFileSync(file, "// more\n");
+  await waitFor("a real change ends it", () => a.state(f)?.phase === "unproved", 30000);
+}
+
 const suites: Record<string, () => Promise<void>> = {
+  touched,
+  "win-prove": windowsProve,
+  functions,
+  moved,
   "walk-offline": walkOffline,
   "walk-close-real": walkCloseReal,
   "walk-left": walkLeft,

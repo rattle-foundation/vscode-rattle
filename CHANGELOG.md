@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0
+
+- **Prove where you work.** Each function with a contract has a *Prove* action above it. It proves the whole package, and each goal that is left shows at its line.
+- **The state of each function, above it.** Proved, open goals, not proved, changed since the last proof, or no contract. *Proved* appears only after a proof in this window ended with it, for the files as they are now.
+- **Quick fixes that write the proof file.** On an open goal you can add the compiler's answer, or turn on the default tactic, in `proofs/Lib.antt`. You see the file that was written and can undo the change.
+- **Go to definition and hover** on the name of a function, from what `cargo-rattle status` lists. They know names and contracts, not types.
+- **On Windows**, *Prove* says that proofs need Linux and whether WSL or Docker is on this PC. It starts nothing.
+- A file that changes while a proof runs no longer ends as *proved*.
+- *Proved* stays when a file is written again with the same text, or when the word of an earlier write arrives late. 0.2.0 showed *not proved* then.
+- The proof files of a package no longer show an error about a missing AnTT project file.
+
+**Which Rattle.** Everything above works with preview 2, and none of it needs preview 3. Two things that the extension already read need preview 3: the values that break a goal in your own names (with a run of the function on them, where `prove` can), and the errors of `check` as data. With preview 2 the values come as the compiler writes them, and the errors of `check` are read from its text.
+
 ## 0.2.0
 
 - **Run.** *Rattle: Run the package* builds and runs the package with `cargo-rattle run` in a terminal panel of its own. It is a button in the editor's title bar for `.rt` files, and a *Run* link above `fn main` (next to *Prove*; there is no *Prove* link on Windows, where nothing is proved).

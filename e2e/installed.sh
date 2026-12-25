@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # The three README pictures, with the built .vsix installed into an ordinary VS Code (no --extensionDevelopmentPath), driven by keys.
-# Usage: installed.sh THEME   (in the container; ~/rattle-0.2.0.vsix and ~/ext/.vscode-test hold the package and the VS Code)
+# Usage: installed.sh THEME   (in the container; ~/rattle-0.3.0.vsix and ~/ext/.vscode-test hold the package and the VS Code)
 set -u
 THEME=${1:-dark}
 PKG=${RATTLE_PKG_DIR:-/pkg/rattle-x86_64-linux}
 CODE=$(ls -d "$HOME"/ext/.vscode-test/vscode-linux-x64-*/bin/code)
 BASE=$HOME/inst; rm -rf "$BASE"; mkdir -p "$BASE/ext" "$BASE/udd/User" "$BASE/ws" "$HOME/shots"
 mkdir -p "$HOME/.rattle"; rm -f "$HOME/.rattle/current"; ln -s "$PKG" "$HOME/.rattle/current"   # where the installer puts the compiler
-timeout 120 "$CODE" --no-sandbox --extensions-dir "$BASE/ext" --user-data-dir "$BASE/udd" --install-extension "$HOME/rattle-0.2.0.vsix" 2>&1 | grep -v -E "dbus|Fontconfig" | tail -3
+timeout 120 "$CODE" --no-sandbox --extensions-dir "$BASE/ext" --user-data-dir "$BASE/udd" --install-extension "$HOME/rattle-0.3.0.vsix" 2>&1 | grep -v -E "dbus|Fontconfig" | tail -3
 cat > "$BASE/udd/User/settings.json" <<JSON
 {"workbench.colorTheme": "$([ "$THEME" = light ] && echo 'Default Light Modern' || echo 'Default Dark Modern')", "workbench.startupEditor": "none", "update.mode": "none",
  "telemetry.telemetryLevel": "off", "editor.minimap.enabled": false, "editor.fontSize": 15, "terminal.integrated.fontSize": 11, "chat.disableAIFeatures": true,
