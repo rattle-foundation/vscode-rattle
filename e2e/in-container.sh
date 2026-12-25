@@ -38,6 +38,13 @@ cat > "$HOME/shim-nofmt/cargo-rattle" <<SH
 if [ "\$1" = --help ]; then $PKG/cargo-rattle --help | sed 's/fmt,//g'; exit 0; fi
 exec $PKG/cargo-rattle "\$@"
 SH
+mkdir -p "$HOME/shim-wait"
+cat > "$HOME/shim-wait/cargo-rattle" <<SH
+#!/bin/bash
+# a proof that waits before it starts, so that a test can write a file meanwhile; it reads the files first
+if [ "\$1" = prove ] && [ "\$2" != --help ]; then $PKG/cargo-rattle "\$@"; e=\$?; sleep 15; exit \$e; fi
+exec $PKG/cargo-rattle "\$@"
+SH
 for p in cargo-rattle antt; do
 cat > "$HOME/shim-mark/$p" <<SH
 #!/bin/bash
@@ -98,7 +105,7 @@ JSON
   return 0
 }
 
-want=("$@"); [ ${#want[@]} = 0 ] && want=(refused:dark refused:light proved:dark proved:light antt-goal:dark antt-goal:light check-error:dark empty:dark loose:dark no-compiler:dark no-json:dark old-package:dark slow:dark dirty:dark format-standin:dark format-none:dark format-real:dark trust:dark trust-ws:dark)
+want=("$@"); [ ${#want[@]} = 0 ] && want=(refused:dark refused:light proved:dark proved:light antt-goal:dark antt-goal:light check-error:dark empty:dark loose:dark no-compiler:dark no-json:dark old-package:dark slow:dark dirty:dark format-standin:dark format-none:dark format-real:dark functions:dark functions:light moved:dark trust:dark trust-ws:dark)
 rc=0
 for w in "${want[@]}"; do
   s=${w%%:*}; t=${w##*:}
@@ -114,6 +121,8 @@ for w in "${want[@]}"; do
     old-package) fresh a max-proved;   run $s $t a "$HOME/oldpkg" ;;
     slow)        fresh a max-proved;   run $s $t a "$HOME/shim-slow" ;;
     dirty)       fresh a max-proved;   run $s $t a "$PKG" ;;
+    functions)   fresh a max-proved; rm -rf "$HOME/ws/a/proofs" "$HOME/ws/a/target"; run $s $t a "$PKG" ;;
+    moved)       fresh a max-proved;   run $s $t a "$HOME/shim-wait" ;;
     format-standin) fresh a max-proved; run $s $t a "$HOME/shim-fmt" ;;
     format-none) fresh a max-proved;   run $s $t a "$HOME/shim-nofmt" ;;
     format-real) fresh a max-proved;   run $s $t a "$PKG" ;;

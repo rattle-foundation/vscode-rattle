@@ -240,9 +240,15 @@ async function refreshFunctions(folder: string): Promise<void> {
   lensesChanged.fire();
 }
 
-function stateOf(folder: string, f: FunctionInfo) {
+/** The files of a package as they are now, read once for all the functions that are shown together */
+function filesNow(folder: string): () => string | undefined {
+  let read: { files: string | undefined } | undefined;
+  return () => (read ??= { files: snapshot(folder) }).files;
+}
+
+function stateOf(folder: string, f: FunctionInfo, now = filesNow(folder)) {
   const p = proofs.get(folder);
-  const same = p !== undefined && !unsaved(folder) && p.files !== undefined && p.files === snapshot(folder);
+  const same = p !== undefined && !unsaved(folder) && p.files !== undefined && p.files === now();
   const full = path.resolve(folder, f.file);
   return lineState(f, {
     proving: states.get(folder)?.phase === "proving",
@@ -274,8 +280,10 @@ function functionsIn(doc: vscode.TextDocument): { folder: string; f: FunctionInf
 
 function functionLenses(doc: vscode.TextDocument): vscode.CodeLens[] {
   const lenses: vscode.CodeLens[] = [];
-  for (const { folder, f, line } of functionsIn(doc)) {
-    const s = stateOf(folder, f);
+  const shownHere = functionsIn(doc);
+  const now = shownHere.length > 0 ? filesNow(shownHere[0].folder) : undefined;
+  for (const { folder, f, line } of shownHere) {
+    const s = stateOf(folder, f, now);
     const r = new vscode.Range(line, 0, line, 0);
     if (f.contract.length > 0 && f.state !== "foreign" && f.short !== "main") {
       lenses.push(new vscode.CodeLens(r, process.platform === "win32"
@@ -855,6 +863,15 @@ async function startAnttNow(context: vscode.ExtensionContext): Promise<void> {
   const clientOptions: LanguageClientOptions = {
     documentSelector: [{ scheme: "file", language: "antt" }],
     outputChannel: out,
+    middleware: {
+      // The proofs of a Rattle package have no antt project: `antt lsp` cannot read them and says so as an error on line 1.
+      // `cargo-rattle prove` is what checks them. Every other message of antt stays.
+      handleDiagnostics(uri, diagnostics, next) {
+        const folder = uri.scheme === "file" ? packageFolder(uri.fsPath) : undefined;
+        const mine = folder !== undefined && /^(proofs|specs|lemmas)[\\/]/.test(path.relative(folder, uri.fsPath));
+        next(uri, mine ? diagnostics.filter((d) => !/ has no project file, and antt checks a file only as a module of a library/.test(d.message)) : diagnostics);
+      },
+    },
   };
   client = new LanguageClient("antt", "AnTT", serverOptions, clientOptions);
   context.subscriptions.push({ dispose: () => void stopAntt() });
@@ -928,17 +945,23 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
 
   /** Proofs are for Linux. Say what this PC has; a program starts only when the person picks a button that says so. */
   const proveOnWindows = async () => {
+    if (!packageOfActive()) {
+      explainNoPackage();
+      return;
+    }
     const message = windowsHelp(linuxHere(env(), process.env.SystemRoot ?? "C:\\Windows"));
     shown.push(message);
     const reopen = "Reopen in WSL";
     const install = "Open the install page";
     const canReopen = (await vscode.commands.getCommands(true)).includes("remote-wsl.reopenInWSL");
-    const pick = await vscode.window.showInformationMessage(message, ...(canReopen ? [reopen, install] : [install]));
-    if (pick === reopen) {
-      await vscode.commands.executeCommand("remote-wsl.reopenInWSL");
-    } else if (pick === install) {
-      await vscode.env.openExternal(vscode.Uri.parse(INSTALL_URL));
-    }
+    // not awaited: the command ends now, and a button is followed when the person picks one
+    void vscode.window.showInformationMessage(message, ...(canReopen ? [reopen, install] : [install])).then((pick) => {
+      if (pick === reopen) {
+        void vscode.commands.executeCommand("remote-wsl.reopenInWSL");
+      } else if (pick === install) {
+        void vscode.env.openExternal(vscode.Uri.parse(INSTALL_URL));
+      }
+    });
   };
 
   const addToProofs = async (folder: string, purpose: string, text: string) => {
