@@ -10,8 +10,11 @@
 - A file that changes while a proof runs no longer ends as *proved*.
 - *Proved* stays when a file is written again with the same text, or when the word of an earlier write arrives late. 0.2.0 showed *not proved* then.
 - The proof files of a package no longer show an error about a missing AnTT project file.
+- A proof that rests on assumed contracts of foreign functions or on logic axioms, or that leaves the contracts of a package out, reads *Proved up to assumptions* in the status bar, and the tooltip names them.
+- A file in `specs/`, `lemmas/` or `proofs/` that the proof did not read gets a warning.
+- The mark of an error sits at the right place in a line that has an emoji in front of it.
 
-**Which Rattle.** Everything above works with preview 2, and none of it needs preview 3. Two things that the extension already read need preview 3: the values that break a goal in your own names (with a run of the function on them, where `prove` can), and the errors of `check` as data. With preview 2 the values come as the compiler writes them, and the errors of `check` are read from its text.
+**Which Rattle.** Made for Rattle 0.1.0. Everything above also works with preview 2, and none of it needs preview 3. Two things that the extension already read need preview 3: the values that break a goal in your own names (with a run of the function on them, where `prove` can), and the errors of `check` as data. With preview 2 the values come as the compiler writes them, and the errors of `check` are read from its text.
 
 ## 0.2.0
 
