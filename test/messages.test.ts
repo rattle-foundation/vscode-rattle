@@ -145,6 +145,7 @@ test("recorded text and JSON agree on the same refused function", () => {
   const viaJson = lines("real-refused.jsonl").filter((i): i is Goal => i.kind === "goal");
   const key = (g: Goal) => [g.declaration, g.name, g.line, formatCounterexample(counterexample(g.notes))];
   assert.deepEqual(human.map(key), viaJson.map(key));
+  assert.deepEqual(human.map((g) => g.facts), viaJson.map((g) => g.facts));
 });
 
 // Recorded on the Windows test machine with the Windows package of preview 2, in the folder `C:\rattle\work dir\max proj`.

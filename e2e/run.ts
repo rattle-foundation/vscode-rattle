@@ -37,7 +37,8 @@ async function main(): Promise<void> {
     args.push("--disable-workspace-trust");
   }
   await runTests({
-    extensionDevelopmentPath: project,
+    // RATTLE_E2E_ALSO: the folder of one more extension to load beside this one
+    extensionDevelopmentPath: process.env.RATTLE_E2E_ALSO ? [project, process.env.RATTLE_E2E_ALSO] : project,
     extensionTestsPath: path.resolve(__dirname, "suite"),
     extensionTestsEnv: { RATTLE_E2E_SUITE: suite, THEME: theme },
     // test-electron starts Windows programs through a shell and does not quote: a folder with spaces needs its own quotes

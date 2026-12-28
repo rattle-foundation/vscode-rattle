@@ -27,7 +27,21 @@ Known facts:
   ranges: { x : args.x < (2 ^ 8); }
 ```
 
-The quick fix on a goal copies the text that answers it, ready to paste into `proofs/`.
+The quick fixes on a goal add the text that answers it, or the line that turns on the default tactic, to `proofs/Lib.antt`, and copy either one. In a package with more than one crate they only copy.
+
+**Prove from the code.** Above each function with a contract there is *Prove*. Rattle has no way to prove one function alone, so it proves the whole package. Beside it stands the state of that function:
+
+| Above the function | Meaning |
+|---|---|
+| Proved | A proof in this window went through, and no file of the package changed since. |
+| Proved up to assumptions | The same, taking the contracts of some foreign functions on trust. Hover names them. |
+| 2 open goals | The last proof left goals in this function. They are in Problems. |
+| Not proved | No proof covers the contract. |
+| Not proved in this window | `cargo-rattle status` finds an earlier verdict for these files. Prove to see it here. |
+| Changed since the last proof | A file of the package changed. |
+| No contract | The function promises nothing. |
+
+**Go to definition and hover** work on the name of a function, where it is called or defined, from the list that `cargo-rattle status` gives as of the last save. They know no types, and hover says nothing when two functions share a name. A language server for `.rt` will take this over.
 
 **Run.** *Rattle: Run the package* saves your files, then builds and runs the package with `cargo-rattle run` in a terminal panel of its own. It is the play button in the title bar of a `.rt` editor, and the *Run* link above `fn main`. A run proves nothing, and the compiler says so in the panel.
 
@@ -46,7 +60,7 @@ The quick fix on a goal copies the text that answers it, ready to paste into `pr
 
 "Proved" means what `cargo-rattle prove` says it means: the code meets its contracts, under the assumptions that Rattle's threat model lists. It says nothing about whether the contracts say enough. Read them.
 
-**AnTT.** For `.antt` files the extension starts `antt lsp`: diagnostics, hover, go to definition, semantic colors and formatting, as far as `antt` offers them.
+**AnTT.** For `.antt` files the extension starts `antt lsp`: diagnostics, hover, go to definition, semantic colors and formatting, as far as `antt` offers them. `antt` cannot read the `proofs/`, `specs/` and `lemmas/` of a Rattle package on its own, so its message about a missing project file is left out there. *Prove* checks those files.
 
 **Rattle, off by default.** For `.rt` files the extension can start `rattle-lsp`, the Python server: outline, hover, completion, go to definition, references, rename, signature help, inlay hints, semantic colors and folding. Turn on `rattle.lsp.enable` to have it. Its own diagnostics and its own formatting are dropped in the client: errors and goals come from `cargo-rattle check` and `prove`, formatting from `cargo-rattle fmt`. It is off until the four things listed under *What does not work yet* are fixed. Install it with `pipx install rattle-lsp`, or name the program in `rattle.lsp.path`.
 
@@ -54,10 +68,10 @@ The quick fix on a goal copies the text that answers it, ready to paste into `pr
 
 ## Install
 
-This is version 0.2.0. It is not in a marketplace yet: download `rattle-0.2.0.vsix` from the release and install it by hand:
+Install "Rattle and AnTT" from the Marketplace, or a `.vsix` by hand:
 
 ```console
-code --install-extension rattle-0.2.0.vsix
+code --install-extension rattle-0.3.0.vsix
 ```
 
 You also need Rattle itself: https://rattle-foundation.github.io/install/
@@ -102,16 +116,16 @@ An entry of `PATH` that is empty or relative is never used, so a project that yo
 - **`check` has no JSON output**, so its errors are read from the text a person gets. A message that a later compiler words differently may not be found; the Output panel *Rattle* always has the raw text.
 - **`prove` is read as JSON** when your `cargo-rattle` has `--message-format json` (preview 2 has), and as text otherwise. The text path was tested against a stand-in that hides the flag, not against a real older package. A Rattle package of preview 1 has no `cargo-rattle` at all, and the extension says so.
 - **Open goals in a dependency** are shown only where the compiler names a file of your package.
-- **Windows proves nothing, and says so.** The Windows package has no proofs (nothing models Windows): the status item says *proofs need Linux*, `prove` answers that it is for Linux only, and the extension shows that sentence as a message instead of calling the code refused. Saving still checks the code and its types, with errors at the right line. `cargo-rattle.exe` needs Python 3.11 or later: if there is none, its own message says where to get it, and the extension shows it. The AnTT server is not in the Windows package; with `antt.exe` from `antt-x86_64-windows.zip` set as `rattle.anttPath` it starts, and an open goal shows at its `?` (tried on Windows 11).
+- **Windows proves nothing, and says so.** The Windows package has no proofs (nothing models Windows): the status item says *proofs need Linux*. *Prove* starts nothing: it says that proofs need Linux and whether WSL or Docker is installed on this PC, and offers *Reopen in WSL* when the WSL extension is there. A save with *proveOnSave* runs `prove`, which answers that it is for Linux only, and that sentence is shown instead of calling the code refused. Saving still checks the code and its types, with errors at the right line. `cargo-rattle.exe` needs Python 3.11 or later: if there is none, its own message says where to get it, and the extension shows it. The AnTT server is not in the Windows package; with `antt.exe` from `antt-x86_64-windows.zip` set as `rattle.anttPath` it starts, and an open goal shows at its `?` (tried on Windows 11).
 - **macOS is untested.** There is no Rattle package for it yet.
 - **The AnTT server** is whatever `antt lsp` offers. Hover, goals at `?` and diagnostics were seen working; go to definition, formatting and semantic colors were not tried.
 - **The Rattle server is off by default,** because `rattle-lsp` 0.2.0 still gets four things wrong: it reads a char literal `'{'`, a multi-line contract and a `{` in an AnTT comment as changed code; braces and keywords inside strings, char literals and block comments count as code, so a rename or a go to definition can cross an `impl` block and hit the wrong `new`; its formatter calls `rattle-fmt -`, which does not exist; and it reads a diagnostics format the compiler does not print. The client already drops its diagnostics and its formatting, so the last two cannot reach you; the first two can. `CONTRIBUTING.md` has the order in which they are being fixed, and the setting turns on when all four pass.
 - **Loop invariants** (`proofs/Invariants.antt`) have no special help yet.
-- **Not on a marketplace yet.**
+- **A change in a path dependency outside the package folder** ends *Proved* only at the next save or proof.
 
 ## Tested
 
-- 78 unit tests (9 of them run only on Windows, with the Windows package): the grammar (snapshots of 11 real files, and all 4455 `.rt` and `.antt` files of the repository leave no region open), the reading of the compiler's messages on recorded output (text and JSON), the text of a goal, and the search for `cargo-rattle`, `antt` and `rattle-lsp`.
+- 84 unit tests (9 of them run only on Windows, with the Windows package): the grammar (snapshots of 11 real files, and all 4455 `.rt` and `.antt` files of the repository leave no region open), the reading of the compiler's messages on recorded output (text and JSON), the text of a goal, and the search for `cargo-rattle`, `antt` and `rattle-lsp`.
 - Every push runs, on Linux and on Windows, a day of work in a real VS Code against the released Rattle package of preview 2 (checked against its `SHA256SUMS`): a new package in a folder named `hello`, `my proj` and `Übung größe`; a type error and a borrow error at their line and column after saving (one error is counted once); on Linux a wrong contract and an open goal with counterexample and known facts; *Run* ends with status 0; a `.rt` file of no package; no compiler (each command says so); on Linux, a window closed during a proof leaves no process; and a window that is not trusted starts no program, while a `.vscode/settings.json` that names a compiler counts in no window, trusted or not.
 - Format Document with the real `cargo-rattle fmt` of the package (a messy file is formatted, a second run changes nothing, CRLF stays CRLF, a file that does not parse gets a message) on Linux and on Windows.
 - By hand, with the `.vsix` installed into an ordinary VS Code: the two pictures above.

@@ -1,9 +1,9 @@
 {
   "name": "rattle",
-  "displayName": "Rattle",
+  "displayName": "Rattle and AnTT",
   "description": "Rattle and AnTT in VS Code: highlighting, open proof goals and counterexamples at their lines, and the AnTT language server.",
-  "version": "0.2.0",
-  "publisher": "rattle-foundation",
+  "version": "0.3.0",
+  "publisher": "RattleFoundation",
   "license": "Apache-2.0",
   "icon": "media/icon.png",
   "repository": {
@@ -119,6 +119,16 @@
         "category": "Rattle"
       },
       {
+        "command": "rattle.explainFunction",
+        "title": "Explain the state of a function",
+        "category": "Rattle"
+      },
+      {
+        "command": "rattle.addToProofs",
+        "title": "Add the compiler's text to proofs/Lib.antt",
+        "category": "Rattle"
+      },
+      {
         "command": "rattle.run",
         "title": "Run the package",
         "category": "Rattle",
@@ -164,6 +174,14 @@
       "commandPalette": [
         {
           "command": "rattle.copyGoalAnswer",
+          "when": "false"
+        },
+        {
+          "command": "rattle.explainFunction",
+          "when": "false"
+        },
+        {
+          "command": "rattle.addToProofs",
           "when": "false"
         },
         {
@@ -256,7 +274,7 @@
     "compile:e2e": "tsc -p e2e/tsconfig.json",
     "compile:tests": "tsc -p tsconfig.test.json",
     "test": "npm run compile:tests && node scripts/test.mjs",
-    "package": "npm run build && node scripts/notices.mjs && vsce package --no-dependencies -o rattle-0.2.0.vsix && node scripts/fix-zip-times.mjs rattle-0.2.0.vsix",
+    "package": "npm run build && node scripts/notices.mjs && vsce package --no-dependencies -o rattle-0.3.0.vsix && node scripts/fix-zip-times.mjs rattle-0.3.0.vsix",
     "snapshots": "npm run compile:tests && node scripts/snapshots.mjs"
   },
   "dependencies": {
