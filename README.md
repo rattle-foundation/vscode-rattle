@@ -1,6 +1,6 @@
 # rattle-lsp
 
-Language Server Protocol (LSP) implementation for the [Rattle](https://github.com/saadfikri/rattle-mac) programming language.
+Language Server Protocol (LSP) implementation for the [Rattle](https://github.com/rattle-foundation/rattle) programming language.
 
 ## Features
 
@@ -44,7 +44,7 @@ Configure your editor to launch `rattle-lsp` for `.rt` files.
 
 ### VS Code
 
-Use the [rattle-mac VS Code extension](https://marketplace.visualstudio.com/items?itemName=saadfikri.rattle-mac) which bundles LSP support.
+The [rattle-mac extension](https://marketplace.visualstudio.com/items?itemName=saadfikri.rattle-mac) starts the server when `rattle-mac.lsp.enabled` is on. It doesn't contain the server, so install that first.
 
 ### Neovim (nvim-lspconfig)
 

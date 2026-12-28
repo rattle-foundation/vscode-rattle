@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "rattle-lsp"
-version = "0.2.0"
+version = "0.2.1"
 description = "Language Server Protocol implementation for the Rattle programming language"
 readme = "README.md"
 requires-python = ">=3.11"
