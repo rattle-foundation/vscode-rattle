@@ -392,6 +392,7 @@ function dedent(lines: string[]): string {
 
 function parseGoals(body: string[], declaration: string): Goal[] {
   const facts = new Map<string, Fact>();
+  let parent: { fact: Fact; indent: number } | undefined;
   const goals: Goal[] = [];
   let current: Goal | undefined;
   const early: string[] = [];
@@ -404,6 +405,14 @@ function parseGoals(body: string[], declaration: string): Goal[] {
       continue;
     }
     pasting = undefined;
+    // Fields under each | alternative belong to the enclosing fact, even if they repeat its name.
+    if (parent && indent > parent.indent && FACT_LINE.test(text)) {
+      parent.fact.text += "\n" + text.slice(parent.indent);
+      continue;
+    }
+    if (!/^\s*\|/.test(text)) {
+      parent = undefined;
+    }
     let m: RegExpExecArray | null;
     if ((m = GOAL_LINE.exec(text))) {
       current = {
@@ -431,7 +440,9 @@ function parseGoals(body: string[], declaration: string): Goal[] {
     } else if ((m = GIVEN_LINE.exec(text))) {
       facts.set("given " + m[1], { name: m[1], text: m[2], given: true });
     } else if ((m = FACT_LINE.exec(text))) {
-      facts.set(m[1], { name: m[1], text: m[2], given: false });
+      const fact = { name: m[1], text: m[2], given: false };
+      facts.set(m[1], fact);
+      parent = { fact, indent };
     } else if (text.trim() !== "" && PASTE_INTRO.test(text)) {
       pasting = {
         purpose: /default tactic/.test(text) ? "default_tactic" : /Invariants\.antt/.test(text) ? "invariants" : /answer/.test(text) ? "answer" : "other",
