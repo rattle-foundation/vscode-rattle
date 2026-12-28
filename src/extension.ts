@@ -12,6 +12,7 @@ import {
   Item,
   Problem,
   UnsupportedVersion,
+  columnIndex,
   goalMessage,
   judgeProve,
   leftOutProblems,
@@ -451,7 +452,7 @@ async function rangeAt(file: string, line: number | undefined, column: number | 
     const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
     if (l < doc.lineCount) {
       const text = doc.lineAt(l);
-      const start = Math.min(Math.max(0, (column ?? text.firstNonWhitespaceCharacterIndex + 1) - 1), text.range.end.character);
+      const start = Math.min(column === undefined ? text.firstNonWhitespaceCharacterIndex : columnIndex(text.text, column), text.range.end.character);
       return new vscode.Range(l, start, l, text.range.end.character);
     }
   } catch {

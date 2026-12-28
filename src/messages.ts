@@ -262,6 +262,14 @@ function brokenBy(v: unknown): Goal["brokenBy"] {
 }
 
 /**
+ * Where a column of the compiler is in a line of the editor. The compiler counts characters from 1, VS Code counts UTF-16
+ * units from 0: they differ after a character outside the basic plane, such as an emoji in a comment or a string.
+ */
+export function columnIndex(line: string, column: number): number {
+  return Array.from(line).slice(0, Math.max(0, column - 1)).join("").length;
+}
+
+/**
  * Text that came out of a compiler, for a place that renders links (a notification turns `[x](https://...)` into a link) or
  * that a person reads as a sentence of the extension. Control characters and the marks that reorder text are removed, the
  * link form is broken, and the length is capped. A diagnostic's own message needs no markdown guard (it is plain text); the

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { Goal, Problem, goalMessage, counterexample, formatCounterexample, parseHuman, parseJsonLine, UnsupportedVersion, Finished, provedStatus, leftOutProblems, judgeProve, Item } from "../src/messages";
+import { Goal, Problem, goalMessage, counterexample, formatCounterexample, parseHuman, parseJsonLine, UnsupportedVersion, Finished, provedStatus, leftOutProblems, judgeProve, Item, columnIndex } from "../src/messages";
 
 const root = path.resolve(__dirname, "..", "..");
 const real = (n: string) => fs.readFileSync(path.join(root, "test", "fixtures", "real", n), "utf8");
@@ -243,4 +243,13 @@ test("JSON 0.1.0: a file that prove did not read gets a warning, and the verdict
   assert.deepEqual(problems.map((p) => [p.file, p.severity, p.line]), [["proofs/NOTE.md", "warning", 1]]);
   assert.match(problems[0].message, /did not read this, so nothing in it is checked\.$/);
   assert.equal(judgeProve(items, 101).verdict, "refused");
+});
+
+test("JSON 0.1.0: a column counts characters, the editor counts UTF-16 units", () => {
+  const e = parseJsonLine(json("rattle010-check-wide-column.jsonl").split("\n")[0]) as Problem;
+  const line = "    /* ö 🦀🦀 */ let x: bool = a;";
+  assert.equal(e.column, 30);
+  assert.equal(columnIndex(line, e.column!), line.indexOf("= a") + 2);
+  assert.equal(columnIndex("abc", 1), 0);
+  assert.equal(columnIndex("abc", 9), 3);
 });
