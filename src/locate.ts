@@ -141,6 +141,11 @@ export function locateCargoRattle(env: Env, setting: string): Located {
   return { found: c };
 }
 
+/** `rattle-lsp` for .rt files: the setting, ~/.rattle/current, PATH. */
+export function locateRattleLsp(env: Env, setting: string): string | undefined {
+  return search(env, "rattle-lsp", setting)?.file;
+}
+
 /** `antt` lies beside `cargo-rattle` in a Rattle package for Linux; otherwise the setting, ~/.rattle/current, PATH. */
 export function locateAntt(env: Env, setting: string, beside?: Command): string | undefined {
   if (setting.trim() !== "") {

@@ -41,7 +41,7 @@ The quick fixes on a goal add the text that answers it, or the line that turns o
 | Changed since the last proof | A file of the package changed. |
 | No contract | The function promises nothing. |
 
-**Go to definition and hover** work on the name of a function, where it is called or defined, from the list that `cargo-rattle status` gives as of the last save. They know no types, and hover says nothing when two functions share a name. A language server for `.rt` will take this over.
+**Go to definition and hover** work on the name of a function, where it is called or defined, from the list that `cargo-rattle status` gives as of the last save. They know no types, and hover says nothing when two functions share a name. With the Rattle language server on (below), go to definition still answers alone for these functions and asks the server for any other name; the server's hover is shown beside this one.
 
 **Run.** *Rattle: Run the package* saves your files, then builds and runs the package with `cargo-rattle run` in a terminal panel of its own. It is the play button in the title bar of a `.rt` editor, and the *Run* link above `fn main`. A run proves nothing, and the compiler says so in the panel.
 
@@ -61,6 +61,8 @@ The quick fixes on a goal add the text that answers it, or the line that turns o
 "Proved" means what `cargo-rattle prove` says it means: the code meets its contracts, under the assumptions that Rattle's threat model lists. It says nothing about whether the contracts say enough. Read them.
 
 **AnTT.** For `.antt` files the extension starts `antt lsp`: diagnostics, hover, go to definition, semantic colors and formatting, as far as `antt` offers them. `antt` cannot read the `proofs/`, `specs/` and `lemmas/` of a Rattle package on its own, so its message about a missing project file is left out there. *Prove* checks those files.
+
+**Rattle, off by default.** For `.rt` files the extension can start `rattle-lsp`, the Python server: outline, hover, completion, go to definition, references, rename, signature help, inlay hints, quick fixes, semantic colors and folding. Turn on `rattle.lsp.enable` to have it. Its own diagnostics and its own formatting are dropped in the client: errors and goals come from `cargo-rattle check` and `prove`, formatting from `cargo-rattle fmt`. It is off until the four things listed under *What does not work yet* are fixed. Install it with `pipx install rattle-lsp`, or name the program in `rattle.lsp.path`.
 
 **Format Document.** With preview 2 or later, Format Document on a `.rt` file runs `cargo-rattle fmt --stdin`: all-LF and all-CRLF files keep their line ends, and a file that does not parse, or has mixed line ends, gets a message and is not changed. It never formats on save by itself. To have that, set `"[rattle]": { "editor.formatOnSave": true }` yourself. With a package that has no such command (a Rattle of preview 1 has no `cargo-rattle` at all), the extension offers no formatter and says nothing.
 
@@ -82,7 +84,7 @@ The extension needs `cargo-rattle`, which is in the Rattle package. It looks, in
 2. `~/.rattle/current`,
 3. `PATH`.
 
-An entry of `PATH` that is empty or relative is never used, so a project that you open cannot put a program of its own in front. `antt` is looked for beside `cargo-rattle` first (the Linux package has it there), then at `rattle.anttPath`, `~/.rattle/current` and `PATH`. If no `cargo-rattle` is found, the status bar says *Rattle: not installed*, and every command you run (Check, Prove, Run) says so again, with the buttons *Open the install page* and *Set the path*; a plain save says it once. If no `antt` is found when you open a `.antt` file, it says once, in one sentence, where to get it and that `rattle.anttPath` takes it. On Windows that means `antt-x86_64-windows.zip` of the release.
+An entry of `PATH` that is empty or relative is never used, so a project that you open cannot put a program of its own in front. `antt` is looked for beside `cargo-rattle` first (the Linux package has it there), then at `rattle.anttPath`, `~/.rattle/current` and `PATH`. If no `cargo-rattle` is found, the status bar says *Rattle: not installed*, and every command you run (Check, Prove, Run) says so again, with the buttons *Open the install page* and *Set the path*; a plain save says it once. If no `antt` is found when you open a `.antt` file, it says once, in one sentence, where to get it and that `rattle.anttPath` takes it. On Windows that means `antt-x86_64-windows.zip` of the release. `rattle-lsp` is looked for at `rattle.lsp.path`, then `~/.rattle/current`, then `PATH`, by the same rules; it is not in the Rattle package, and when it is not found the Output panel says so at each start and nothing else changes.
 
 ## Settings
 
@@ -94,12 +96,14 @@ An entry of `PATH` that is empty or relative is never used, so a project that yo
 | `rattle.proveOnSave` | off | `cargo-rattle prove` when a `.rt` or `.antt` file of a package is saved |
 | `rattle.antt.enable` | on | Start `antt lsp` for `.antt` files |
 | `rattle.format.enable` | on | Offer `cargo-rattle fmt` for Format Document, when the package has it |
+| `rattle.lsp.enable` | off | Start `rattle-lsp` for `.rt` files. Off until the four points below are fixed |
+| `rattle.lsp.path` | empty | The `rattle-lsp` program. Empty: `~/.rattle/current`, then `PATH` |
 
 ## Safety
 
 - Programs run only in a trusted workspace. In a workspace that is not trusted, the extension colors code and runs nothing.
 - Programs are started with an argument list, never through a shell, in the folder of the package.
-- `rattle.compilerPath` and `rattle.anttPath` are machine settings: a workspace cannot set them.
+- `rattle.compilerPath`, `rattle.anttPath` and `rattle.lsp.path` are machine settings: a workspace cannot set them.
 - Nothing is sent anywhere. There is no telemetry.
 
 ## What does not work yet
@@ -115,14 +119,16 @@ An entry of `PATH` that is empty or relative is never used, so a project that yo
 - **Windows proves nothing, and says so.** The Windows package has no proofs (nothing models Windows): the status item says *proofs need Linux*. *Prove* starts nothing: it says that proofs need Linux and whether WSL or Docker is installed on this PC, and offers *Reopen in WSL* when the WSL extension is there. A save with *proveOnSave* runs `prove`, which answers that it is for Linux only, and that sentence is shown instead of calling the code refused. Saving still checks the code and its types, with errors at the right line. `cargo-rattle.exe` needs Python 3.11 or later: if there is none, its own message says where to get it, and the extension shows it. The AnTT server is not in the Windows package; with `antt.exe` from `antt-x86_64-windows.zip` set as `rattle.anttPath` it starts, and an open goal shows at its `?` (tried on Windows 11).
 - **macOS is untested.** There is no Rattle package for it yet.
 - **The AnTT server** is whatever `antt lsp` offers. Hover, goals at `?` and diagnostics were seen working; go to definition, formatting and semantic colors were not tried.
+- **The Rattle server is off by default,** because `rattle-lsp` 0.2.0 still gets four things wrong: its formatter changes code around a char literal `'{'`, a multi-line contract and a `{` in an AnTT comment; braces and keywords inside strings, char literals and block comments count as code, so a rename or a go to definition can cross an `impl` block and hit the wrong `new`; that formatter calls `rattle-fmt -`, which does not exist; and it reads a diagnostics format the compiler does not print. The client takes neither its diagnostics nor its formatting, so of these only the second can reach you: a wrong outline, folding, rename or definition. One more can: its quick fixes *Add ensures clause* and *Add requires clause* put the clause above `fn` when the `{` is on the same line. `CONTRIBUTING.md` has the order in which they are being fixed, and the setting turns on when all four pass.
 - **Loop invariants** (`proofs/Invariants.antt`) have no special help yet.
 - **A change in a path dependency outside the package folder** ends *Proved* only at the next save or proof.
 
 ## Tested
 
-- 75 unit tests (9 of them run only on Windows, with the Windows package): the grammar (snapshots of 11 real files, and all 4455 `.rt` and `.antt` files of the repository leave no region open), the reading of the compiler's messages on recorded output (text and JSON), the text of a goal, and the search for the compiler.
+- 84 unit tests (9 of them run only on Windows, with the Windows package): the grammar (snapshots of 11 real files, and all 4455 `.rt` and `.antt` files of the repository leave no region open), the reading of the compiler's messages on recorded output (text and JSON), the text of a goal, and the search for `cargo-rattle`, `antt` and `rattle-lsp`.
 - Every push runs, on Linux and on Windows, a day of work in a real VS Code against the released Rattle package of preview 2 (checked against its `SHA256SUMS`): a new package in a folder named `hello`, `my proj` and `Übung größe`; a type error and a borrow error at their line and column after saving (one error is counted once); on Linux a wrong contract and an open goal with counterexample and known facts; *Run* ends with status 0; a `.rt` file of no package; no compiler (each command says so); on Linux, a window closed during a proof leaves no process; and a window that is not trusted starts no program, while a `.vscode/settings.json` that names a compiler counts in no window, trusted or not.
 - Format Document with the real `cargo-rattle fmt` of the package (a messy file is formatted, a second run changes nothing, CRLF stays CRLF, a file that does not parse gets a message) on Linux and on Windows.
+- The Rattle language server, played by a stand-in, in a real VS Code on Linux on every push: it does not start until `rattle.lsp.enable` is on, its diagnostics do not show, Format Document stays `cargo-rattle fmt`, a definition is offered once, two restarts at once leave one process, and turning the setting off leaves none, also when the server never answered or had crashed. A window that is not trusted does not start it.
 - By hand, with the `.vsix` installed into an ordinary VS Code: the two pictures above.
 
 ## License

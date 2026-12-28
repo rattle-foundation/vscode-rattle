@@ -2,6 +2,7 @@
 import * as vscode from "vscode";
 import * as assert from "node:assert/strict";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import { execFile } from "node:child_process";
 
@@ -11,6 +12,7 @@ interface Api {
   check(folder: string): Promise<void>;
   statusText(): string;
   anttRunning(): boolean;
+  rtLspRunning(): boolean;
   anttMissingMessage(): string | undefined;
   formatterOffered(): boolean;
   formatMessage(): string | undefined;
@@ -911,7 +913,112 @@ async function touched(): Promise<void> {
   await waitFor("a real change ends it", () => a.state(f)?.phase === "unproved", 30000);
 }
 
+/** rattle-lsp, played by e2e/shims/lsp: off until it is asked for, one process at a time, and only its own answers show */
+async function rattleLsp(): Promise<void> {
+  const shims = path.resolve(__dirname, "..", "..", "..", "e2e", "shims", "lsp");
+  const log = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "rattle-lsp-")), "log");
+  process.env.RATTLE_LSP_LOG = log;
+  const lines = () => (fs.existsSync(log) ? fs.readFileSync(log, "utf8").split("\n").filter(Boolean) : []);
+  const did = (what: string) => lines().filter((l) => l.endsWith(` ${what}`)).map((l) => Number(l.split(" ")[0]));
+  const alive = () => did("start").filter((pid) => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  });
+  const set = (k: string, v: unknown) => vscode.workspace.getConfiguration("rattle").update(k, v, vscode.ConfigurationTarget.Global);
+
+  const doc = (await open("src/main.rt")).document;
+  const a = await api();
+  await setCompiler(path.join(shims, "cargo-rattle"));
+  await set("lsp.path", path.join(shims, "rattle-lsp"));
+  await sleep(2000);
+  assert.equal(a.rtLspRunning(), false, "off by default");
+  assert.deepEqual(lines(), [], "nothing was started");
+
+  await set("lsp.enable", true);
+  await waitFor("the server has the file", () => a.rtLspRunning() && did("textDocument/didOpen").length > 0, 30000);
+  await sleep(1000);
+  assert.deepEqual(vscode.languages.getDiagnostics(doc.uri).map((d) => d.message), [], "its diagnostics do not show");
+  const options = { tabSize: 4, insertSpaces: true };
+  const whole = new vscode.Range(0, 0, doc.lineCount, 0);
+  await waitFor("our formatter", () => a.formatterOffered(), 15000);
+  const text = doc.getText();
+  let asked = 0;
+  await waitFor("Format Document is still cargo-rattle fmt", () => {
+    if (Date.now() - asked > 3000) { // again on a busy machine; not awaited: with two formatters it would wait for a choice
+      asked = Date.now();
+      void vscode.commands.executeCommand("editor.action.formatDocument");
+    }
+    return doc.getText() === `// from cargo-rattle fmt\n${text}`;
+  }, 15000);
+  // not the command `undo`: it goes to whatever has the focus
+  assert.equal(await vscode.window.activeTextEditor!.edit((b) => b.delete(new vscode.Range(0, 0, 1, 0))), true);
+  assert.equal(doc.getText(), text);
+  assert.deepEqual((await vscode.commands.executeCommand("vscode.executeFormatRangeProvider", doc.uri, whole, options)) ?? [], [], "it does not format a selection");
+  assert.deepEqual((await vscode.commands.executeCommand("vscode.executeFormatOnTypeProvider", doc.uri, new vscode.Position(7, 1), "}", options)) ?? [], [], "it does not format while typing");
+
+  await a.refreshFunctions(folder());
+  const goes = async (line: number, text: string) => {
+    const at = new vscode.Position(line - 1, doc.lineAt(line - 1).text.indexOf(text));
+    const where = await vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>("vscode.executeDefinitionProvider", doc.uri, at);
+    return where.map((w) => ("targetRange" in w ? w.targetRange : w.range).start.line + 1);
+  };
+  assert.deepEqual(await goes(12, "max(3, 7))"), [3], "a function of the package: one answer, from cargo-rattle status");
+  assert.deepEqual(await goes(7, "x < y"), [6], "any other name: the server's answer");
+  assert.deepEqual(await goes(11, "main"), [6], "a function whose file is outside the folder: the server's answer");
+
+  // two restarts at once must not leave two servers
+  const before = alive();
+  assert.equal(before.length, 1, JSON.stringify(lines()));
+  await Promise.all([vscode.commands.executeCommand("rattle.restartRattleLsp"), vscode.commands.executeCommand("rattle.restartRattleLsp")]);
+  await waitFor("one server after the restarts", () => alive().length === 1 && a.rtLspRunning(), 15000);
+  assert.notDeepEqual(alive(), before, "a new process");
+
+  await set("lsp.enable", false);
+  await waitFor("no server when the setting is off", () => alive().length === 0 && !a.rtLspRunning(), 15000);
+  assert.deepEqual(did("exit"), did("start"), "each server was asked to end");
+
+  // a server that does not get through its start is ended too
+  const again = async (mode: string) => {
+    const n = did("initialize").length;
+    process.env.RATTLE_LSP_MODE = mode;
+    await set("lsp.enable", true);
+    await waitFor(`a server (${mode || "usual"})`, () => did("initialize").length > n, 15000);
+  };
+  const none = (what: string) => waitFor(what, () => alive().length === 0 && !a.rtLspRunning(), 10000);
+  const told = a.messages().length;
+  await again("silent");
+  await set("lsp.enable", false);
+  await none("no server that never answered");
+  await sleep(500);
+  assert.deepEqual(a.messages().slice(told), [], "ending a start is not an error");
+  await again("refuse");
+  await none("no server that refused");
+  await sleep(500);
+  assert.deepEqual(a.messages().slice(told), ["Rattle: rattle-lsp could not start: the stand-in refuses. See the Rattle output."], "said once");
+  await set("lsp.enable", false);
+
+  // the library starts a crashed server again: that process counts too
+  await again("");
+  await waitFor("the server has the file again", () => did("textDocument/didOpen").includes(alive()[0]), 15000);
+  process.env.RATTLE_LSP_MODE = "silent";
+  const crashed = alive()[0];
+  process.kill(crashed, "SIGKILL");
+  await waitFor("started again after the crash", () => alive().length === 1 && alive()[0] !== crashed, 15000);
+  await set("lsp.enable", false);
+  await none("no server after a crash");
+  await again("");
+  await waitFor("the server has the file once more", () => did("textDocument/didOpen").includes(alive()[0]), 15000);
+  process.env.RATTLE_LSP_MODE = "refuse";
+  process.kill(alive()[0], "SIGKILL");
+  await none("no server that refused after a crash");
+  await set("lsp.enable", false);
+}
+
 const suites: Record<string, () => Promise<void>> = {
+  "rattle-lsp": rattleLsp,
   touched,
   "win-prove": windowsProve,
   functions,

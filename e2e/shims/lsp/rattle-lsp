@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+# A stand-in for rattle-lsp, for the suite `rattle-lsp`: it writes what it is asked into $RATTLE_LSP_LOG, one line each with its
+# process id, and answers with things that must not show (diagnostics, formatting) and things that must (a definition on line 6).
+# RATTLE_LSP_MODE: `silent` never answers `initialize`, `refuse` answers it with an error.
+import json
+import os
+import sys
+
+
+def log(what):
+    with open(os.environ["RATTLE_LSP_LOG"], "a", encoding="utf-8") as f:
+        f.write("%d %s\n" % (os.getpid(), what))
+
+
+def send(message):
+    body = json.dumps(dict(message, jsonrpc="2.0")).encode()
+    sys.stdout.buffer.write(b"Content-Length: %d\r\n\r\n" % len(body) + body)
+    sys.stdout.buffer.flush()
+
+
+def span(line, start, end):
+    return {"start": {"line": line, "character": start}, "end": {"line": line, "character": end}}
+
+
+log("start")
+while True:
+    length = 0
+    while True:
+        header = sys.stdin.buffer.readline()
+        if not header:
+            log("closed")
+            sys.exit(1)
+        if not header.strip():
+            break
+        name, _, value = header.partition(b":")
+        if name.lower() == b"content-length":
+            length = int(value)
+    asked = json.loads(sys.stdin.buffer.read(length))
+    method, params = asked.get("method"), asked.get("params") or {}
+    log(method or "answer")
+    if method == "exit":
+        sys.exit(0)
+    result = None
+    mode = os.environ.get("RATTLE_LSP_MODE")
+    if method == "initialize" and mode == "silent":
+        continue
+    if method == "initialize" and mode == "refuse":
+        send({"id": asked["id"], "error": {"code": -32603, "message": "the stand-in refuses"}})
+        continue
+    if method == "initialize":
+        result = {"capabilities": {"textDocumentSync": 1, "definitionProvider": True, "documentFormattingProvider": True,
+                                   "documentRangeFormattingProvider": True,
+                                   "documentOnTypeFormattingProvider": {"firstTriggerCharacter": "}"},
+                                   "diagnosticProvider": {"interFileDependencies": False, "workspaceDiagnostics": False}}}
+    elif method == "textDocument/didOpen":
+        send({"method": "textDocument/publishDiagnostics", "params": {
+            "uri": params["textDocument"]["uri"],
+            "diagnostics": [{"range": span(0, 0, 2), "severity": 1, "message": "from the stand-in"}]}})
+    elif method == "textDocument/definition":
+        result = {"uri": params["textDocument"]["uri"], "range": span(5, 0, 1)}
+    elif method == "textDocument/diagnostic":
+        result = {"kind": "full", "items": [{"range": span(0, 0, 2), "severity": 1, "message": "pulled from the stand-in"}]}
+    elif method in ("textDocument/formatting", "textDocument/rangeFormatting", "textDocument/onTypeFormatting"):
+        result = [{"range": span(0, 0, 0), "newText": "FORMATTED"}]
+    if "id" in asked and method:
+        send({"id": asked["id"], "result": result})

@@ -52,6 +52,7 @@ echo $p >> /tmp/shim-ran
 exec $PKG/$p "\$@"
 SH
 done
+printf '#!/bin/bash\necho rattle-lsp >> /tmp/shim-ran\nRATTLE_LSP_LOG=/dev/null exec "%s"\n' "$HOME/ext/e2e/shims/lsp/rattle-lsp" > "$HOME/shim-mark/rattle-lsp"
 chmod +x "$HOME"/shim-*/*
 touch "$HOME/oldpkg/rattle" "$HOME/oldpkg/build.sh"   # what a package of preview 1 holds: the compiler, std/ and build.sh
 
@@ -88,12 +89,12 @@ trust() { # untrusted|trusted [ws]   ws: no compiler anywhere but the folder's o
   fresh a max-proved; rm -f /tmp/shim-ran /tmp/shim-ws-ran
   if [ "${2:-}" = ws ]; then
     mkdir -p "$HOME/shim-ws" "$HOME/ws/a/.vscode"
-    for p in cargo-rattle antt; do printf '#!/bin/bash\necho %s >> /tmp/shim-ws-ran\nexec %s/%s "$@"\n' "$p" "$PKG" "$p" > "$HOME/shim-ws/$p"; done; chmod +x "$HOME"/shim-ws/*
-    printf '{"rattle.compilerPath": "%s", "rattle.anttPath": "%s/antt"}\n' "$HOME/shim-ws" "$HOME/shim-ws" > "$HOME/ws/a/.vscode/settings.json"
+    for p in cargo-rattle antt; do printf '#!/bin/bash\necho %s >> /tmp/shim-ws-ran\nexec %s/%s "$@"\n' "$p" "$PKG" "$p" > "$HOME/shim-ws/$p"; done; printf '#!/bin/bash\necho rattle-lsp >> /tmp/shim-ws-ran\n' > "$HOME/shim-ws/rattle-lsp"; chmod +x "$HOME"/shim-ws/*
+    printf '{"rattle.compilerPath": "%s", "rattle.anttPath": "%s/antt", "rattle.lsp.path": "%s/rattle-lsp"}\n' "$HOME/shim-ws" "$HOME/shim-ws" "$HOME/shim-ws" > "$HOME/ws/a/.vscode/settings.json"
   fi
   local flags="--no-sandbox --disable-gpu --disable-dev-shm-usage --force-device-scale-factor=2 --skip-welcome --skip-release-notes --disable-extensions"
   cat > "$udd/User/settings.json" <<JSON
-{"workbench.colorTheme": "Default Dark Modern", "workbench.startupEditor": "none", "update.mode": "none", "telemetry.telemetryLevel": "off",
+{"rattle.lsp.enable": true, "workbench.colorTheme": "Default Dark Modern", "workbench.startupEditor": "none", "update.mode": "none", "telemetry.telemetryLevel": "off",
  "editor.minimap.enabled": false, "editor.fontSize": 15, "security.workspace.trust.enabled": true,
  "security.workspace.trust.startupPrompt": "never", "security.workspace.trust.banner": "never", "security.workspace.trust.emptyWindow": false, "chat.disableAIFeatures": true, "workbench.secondarySideBar.defaultVisibility": "hidden"}
 JSON
@@ -111,11 +112,11 @@ JSON
   rm -f "$HOME/.rattle/current"
   echo "programs started: $(cat /tmp/shim-ran /tmp/shim-ws-ran 2>/dev/null | sort -u | tr '\n' ' ')(none if empty)"
   if [ "${2:-}" = ws ]; then [ -e /tmp/shim-ws-ran ] && return 1; return 0; fi
-  if [ "$mode" = untrusted ]; then [ -s /tmp/shim-ran ] && return 1; else [ -s /tmp/shim-ran ] || return 1; fi
+  if [ "$mode" = untrusted ]; then [ -s /tmp/shim-ran ] && return 1; else grep -q cargo-rattle /tmp/shim-ran && grep -q rattle-lsp /tmp/shim-ran || return 1; fi
   return 0
 }
 
-want=("$@"); [ ${#want[@]} = 0 ] && want=(refused:dark refused:light proved:dark proved:light antt-goal:dark antt-goal:light check-error:dark empty:dark loose:dark no-compiler:dark no-json:dark old-package:dark slow:dark dirty:dark format-standin:dark format-none:dark format-real:dark functions:dark functions:light moved:dark touched:dark trust:dark trust-ws:dark)
+want=("$@"); [ ${#want[@]} = 0 ] && want=(refused:dark refused:light proved:dark proved:light antt-goal:dark antt-goal:light check-error:dark empty:dark loose:dark no-compiler:dark no-json:dark old-package:dark slow:dark dirty:dark format-standin:dark format-none:dark format-real:dark functions:dark functions:light moved:dark touched:dark rattle-lsp:dark trust:dark trust-ws:dark)
 rc=0
 for w in "${want[@]}"; do
   s=${w%%:*}; t=${w##*:}
@@ -137,6 +138,7 @@ for w in "${want[@]}"; do
     format-standin) fresh a max-proved; run $s $t a "$HOME/shim-fmt" ;;
     format-none) fresh a max-proved;   run $s $t a "$HOME/shim-nofmt" ;;
     format-real) fresh a max-proved;   run $s $t a "$PKG" ;;
+    rattle-lsp)  fresh a max-proved;   run $s $t a "" ;;
     trust)       trust untrusted; trust trusted ;;
     trust-ws)    trust untrusted ws; trust trusted ws ;;
   esac || rc=1
