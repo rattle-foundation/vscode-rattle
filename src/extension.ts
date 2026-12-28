@@ -17,6 +17,7 @@ import {
   parseHuman,
   parseJsonLine,
   plain,
+  provedStatus,
 } from "./messages";
 import { Running, capture, filter, run } from "./runner";
 import { FunctionInfo, Status, findFunction, lineState, parseStatus } from "./functions";
@@ -31,6 +32,8 @@ interface PackageState {
   goals: number;
   errors: number;
   note?: string;
+  /** Set when `proved` is up to assumptions or leaves something out: what the status item then says */
+  label?: string;
 }
 
 export interface Api {
@@ -370,7 +373,7 @@ function statusLabel(s: PackageState | undefined): { text: string; tip: string }
     case "proving":
       return { text: "$(sync~spin) Rattle: proving", tip: "Checking the contracts and proofs. Click to stop." };
     case "proved":
-      return { text: "$(check) Rattle: proved", tip: s.note ?? "Every contract of the package was proved by the last run." };
+      return { text: s.label ?? "$(check) Rattle: proved", tip: s.note ?? "Every contract of the package was proved by the last run." };
     case "refused":
       return {
         text: `$(error) Rattle: refused${s.goals + s.errors > 0 ? ` (${s.goals + s.errors})` : ""}`,
@@ -760,7 +763,8 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
     if (verdict === "proved" && moved) {
       setState(folder, { phase: "unproved", goals: 0, errors: 0, note: "Files changed while the proof ran. Prove again." });
     } else if (verdict === "proved") {
-      setState(folder, { phase: "proved", goals: 0, errors: 0 });
+      const said = provedStatus(items.find((i): i is Finished => i.kind === "finished"));
+      setState(folder, { phase: "proved", goals: 0, errors: 0, label: said.text, note: said.tip });
     } else {
       setState(folder, { phase: "refused", goals: goals.length, errors: errorCount, note: verdict === "timed_out" ? "A step ran for more than an hour." : undefined });
     }

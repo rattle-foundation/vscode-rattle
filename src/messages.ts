@@ -57,6 +57,10 @@ export interface Finished {
   goals: number;
   errors: number;
   message: string | null;
+  /** What the word `proved` is up to; absent for a proof that takes nothing on trust */
+  upTo?: string[];
+  /** What else the compiler says about what a yes covers */
+  also?: string[];
 }
 
 /** The last line of `check` and `watch` (preview 3). `proved` is false there, whatever else is true. */
@@ -170,9 +174,58 @@ export function parseJsonLine(line: string): Item | undefined {
       goals: num(o.goals) ?? 0,
       errors: num(o.errors) ?? 0,
       message: str(o.message) ?? null,
+      ...caveats(o),
     };
   }
   return undefined;
+}
+
+function names(v: unknown): string {
+  const all = (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string");
+  return all.slice(0, 5).join(", ") + (all.length > 5 ? ` and ${all.length - 5} more` : "");
+}
+
+/**
+ * The keys of `prove-finished` that a reader of the verdict has to see (PROVE-JSON.md of cargo-rattle): a `proved` that rests
+ * on assumed contracts or axioms, or that leaves contracts out, must not be shown as a plain "proved".
+ */
+function caveats(o: Record<string, unknown>): { upTo?: string[]; also?: string[] } {
+  const upTo: string[] = [];
+  const also: string[] = [];
+  if (names(o.assumed)) {
+    upTo.push(`The contracts of these foreign functions are taken on trust: ${names(o.assumed)}.`);
+  }
+  if (o.assumed_may_lack === true) {
+    upTo.push("There may be more foreign functions than the compiler could name.");
+  }
+  if (names(o.axioms)) {
+    upTo.push(`The proof uses these logic axioms: ${names(o.axioms)}.`);
+  }
+  if (Array.isArray(o.contracts_not_checked) && o.contracts_not_checked.length > 0) {
+    const packages = o.contracts_not_checked.map((p) => str((p as { package?: unknown } | null)?.package) ?? "?");
+    upTo.push(`The contracts of these packages were NOT checked: ${names(packages)}.`);
+  }
+  if (names(o.rust_dialect)) {
+    upTo.push(`Of these packages in the Rust dialect only the absence of undefined behavior is proved: ${names(o.rust_dialect)}.`);
+  }
+  if (names(o.taken)) {
+    upTo.push(`These crates were not proved by this run, their results were taken from a folder: ${names(o.taken)}.`);
+  }
+  if (names(o.alone)) {
+    also.push(`No proved program uses these libraries, so some checks did not run: ${names(o.alone)}.`);
+  }
+  return { ...(upTo.length > 0 ? { upTo } : {}), ...(also.length > 0 ? { also } : {}) };
+}
+
+/** The status item of a proof that went through: its words, and the sentences under them */
+export function provedStatus(fin: Pick<Finished, "upTo" | "also"> | undefined): { text: string; tip: string } {
+  const upTo = fin?.upTo ?? [];
+  const also = fin?.also ?? [];
+  const head = upTo.length > 0 ? "Proved up to assumptions." : "Every contract of the package was proved by the last run.";
+  return {
+    text: upTo.length > 0 ? "$(check) Rattle: proved up to assumptions" : "$(check) Rattle: proved",
+    tip: plain([head, ...upTo, ...also].join(" "), 1000),
+  };
 }
 
 function brokenBy(v: unknown): Goal["brokenBy"] {
