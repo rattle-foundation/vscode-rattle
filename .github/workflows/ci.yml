@@ -61,6 +61,27 @@ jobs:
           path: ${{ runner.temp }}/shots
           if-no-files-found: ignore
 
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: pip install -e ".[dev]" ruff==0.17.8 mypy==2.5.0
+      - run: ruff check .
+      - run: ruff format --check .
+      - run: mypy rattle_lsp/
+      - name: Tests of the language server for .rt files
+        run: python -m pytest
+
   windows:
     runs-on: windows-latest
     timeout-minutes: 45

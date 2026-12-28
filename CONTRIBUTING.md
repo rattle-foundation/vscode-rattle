@@ -1,6 +1,6 @@
 # Contributing
 
-Build and test: `npm install`, `npm test` (unit tests, no VS Code needed), `npm run build`, `npm run package`. The end-to-end suites in `e2e/` start a real VS Code (`e2e/in-container.sh` for Linux, `e2e/win/` for Windows).
+Build and test: `npm install`, `npm test` (unit tests, no VS Code needed), `npm run build`, `npm run package`. The end-to-end suites in `e2e/` start a real VS Code (`e2e/in-container.sh` for Linux, `e2e/win/` for Windows). The language server has its own tests: in `server/`, `pip install -e ".[dev]"`, then `ruff check .`, `ruff format --check .`, `mypy rattle_lsp/` and `python -m pytest`.
 
 Commits: a subject of `area: summary` up to 72 characters, body lines up to 72, LF line ends. A change that adds a feature adds its test in the same pull request. Input for tests is in `test/cases/` (what each file separates is in its README) and in `test/fixtures/`.
 
