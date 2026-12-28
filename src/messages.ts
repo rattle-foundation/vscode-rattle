@@ -73,7 +73,24 @@ export interface CheckFinished {
   message: string | null;
 }
 
-export type Item = Goal | Problem | Finished | CheckFinished;
+/** The files of specs/, lemmas/ or proofs/ that no step of `prove` read (at most 50 are named) */
+export interface LeftOut {
+  kind: "left-out";
+  files: { file: string; hint?: string }[];
+}
+
+export type Item = Goal | Problem | Finished | CheckFinished | LeftOut;
+
+/** A file that was not read says so at the file: nobody should take it for one that was checked */
+export function leftOutProblems(items: Item[]): Problem[] {
+  return items
+    .filter((i): i is LeftOut => i.kind === "left-out")
+    .flatMap((i) => i.files)
+    .map((f) => {
+      const message = `\`cargo rattle prove\` did not read this, so nothing in it is checked${f.hint ? ` (${f.hint})` : ""}.`;
+      return { kind: "error", severity: "warning", code: null, message: plain(message), file: f.file, line: 1, column: 1, rendered: "" };
+    });
+}
 
 export class UnsupportedVersion extends Error {}
 
@@ -140,6 +157,13 @@ export function parseJsonLine(line: string): Item | undefined {
             text: str(p.text) ?? "",
           }))
         : [],
+    };
+  }
+  if (reason === "left-out") {
+    const files = (Array.isArray(o.files) ? o.files : []) as ({ file?: unknown; hint?: unknown } | null)[];
+    return {
+      kind: "left-out",
+      files: files.flatMap((f) => (str(f?.file) === undefined ? [] : [{ file: str(f?.file)!, hint: str(f?.hint) }])),
     };
   }
   if (reason === "error") {

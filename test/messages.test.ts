@@ -2,7 +2,7 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { Goal, Problem, goalMessage, counterexample, formatCounterexample, parseHuman, parseJsonLine, UnsupportedVersion, Finished, provedStatus } from "../src/messages";
+import { Goal, Problem, goalMessage, counterexample, formatCounterexample, parseHuman, parseJsonLine, UnsupportedVersion, Finished, provedStatus, leftOutProblems, judgeProve, Item } from "../src/messages";
 
 const root = path.resolve(__dirname, "..", "..");
 const real = (n: string) => fs.readFileSync(path.join(root, "test", "fixtures", "real", n), "utf8");
@@ -235,4 +235,12 @@ test("JSON: each other key that narrows a proved is said, and a plain proof stay
   const alone = line({ alone: ["a", "b", "c", "d", "e", "f", "g"] });
   assert.equal(alone.text, "$(check) Rattle: proved");
   assert.match(alone.tip, /libraries, so some checks did not run: a, b, c, d, e and 2 more\./);
+});
+
+test("JSON 0.1.0: a file that prove did not read gets a warning, and the verdict stays what it was", () => {
+  const items = json("rattle010-prove-left-out.jsonl").split("\n").map((l) => parseJsonLine(l)).filter((x): x is Item => x !== undefined);
+  const problems = leftOutProblems(items);
+  assert.deepEqual(problems.map((p) => [p.file, p.severity, p.line]), [["proofs/NOTE.md", "warning", 1]]);
+  assert.match(problems[0].message, /did not read this, so nothing in it is checked\.$/);
+  assert.equal(judgeProve(items, 101).verdict, "refused");
 });

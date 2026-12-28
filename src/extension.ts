@@ -14,6 +14,7 @@ import {
   UnsupportedVersion,
   goalMessage,
   judgeProve,
+  leftOutProblems,
   parseHuman,
   parseJsonLine,
   plain,
@@ -695,7 +696,7 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
   let cannot: string | undefined;
   if (json) {
     goals = items.filter((i): i is Goal => i.kind === "goal");
-    problems = items.filter((i): i is Problem => i.kind === "error");
+    problems = [...items.filter((i): i is Problem => i.kind === "error"), ...leftOutProblems(items)];
     if (mode === "prove") {
       // only a run in which everything agrees is "proved": see judgeProve
       const j = judgeProve(items, result.exitStatus);
