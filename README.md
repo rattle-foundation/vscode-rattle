@@ -17,7 +17,7 @@ Language Server Protocol (LSP) implementation for the [Rattle](https://github.co
 | **Code Actions** | Quick-fixes: add `requires`/`ensures` clauses, make variable mutable, add type annotations |
 | **Go to Definition** | Jump to `fn`, `struct`, `trait`, `let` declarations within a file |
 | **Find References** | Locate all usages of a symbol within a file |
-| **Rename** | Rename variables, functions, and types across a file with validation |
+| **Rename** | Rename variables, functions, types and members in one file; refused where the text does not tell what a call means |
 | **Prepare Rename** | Validates symbol can be renamed before showing rename UI |
 | **Document Highlight** | Highlight all occurrences of the symbol under the cursor |
 | **Selection Range** | Smart expand/shrink selection (word, line, block, declaration, document) |
