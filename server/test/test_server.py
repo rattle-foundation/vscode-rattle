@@ -27,7 +27,7 @@ class TestServerIdentity:
         assert server.version == f"v{__version__}"
 
     def test_version_string(self):
-        assert __version__ == "0.2.0"
+        assert __version__ == "0.2.1"
 
     def test_version_format(self):
         parts = __version__.split(".")

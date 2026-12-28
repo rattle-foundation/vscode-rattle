@@ -26,13 +26,11 @@ Language Server Protocol (LSP) implementation for the [Rattle](https://github.co
 
 ## Install
 
-From this folder:
-
 ```bash
-pipx install .
+pipx install rattle-lsp
 ```
 
-`pipx install rattle-lsp` installs 0.2.0 from PyPI. That one is older than this folder: it formats with `rattle-fmt`, doesn't read the compiler's errors, and its rename also changes other names, strings and comments.
+or, for the version in this folder, `pipx install .`
 
 ## Usage
 
