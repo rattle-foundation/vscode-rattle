@@ -1,99 +1,70 @@
-"""Document formatting provider — integration with rattle-fmt or basic indent."""
+"""Document formatting provider — delegates to ``cargo rattle fmt --stdin``.
+
+The language server does **not** ship its own formatter.  When the toolchain
+formatter is not available, formatting is a no-op (returns an empty edit list)
+so the editor simply keeps the file as-is.
+"""
 
 from __future__ import annotations
 
+import os
+import re
 import shutil
 import subprocess
 
 from lsprotocol.types import Position, Range, TextEdit
 
 
-def _find_rattle_fmt() -> str | None:
-    """Locate the rattle-fmt binary on PATH."""
-    return shutil.which("rattle-fmt")
+def _find_cargo_rattle() -> str | None:
+    """Locate ``cargo-rattle`` on PATH (or ``cargo-rattle.exe`` on Windows)."""
+    found = shutil.which("cargo-rattle")
+    # Windows looks in the current folder first, and that can be a project that somebody else wrote.
+    if found is not None and os.path.dirname(os.path.abspath(found)) == os.getcwd():
+        return None
+    return found
 
 
-def _format_with_rattle_fmt(text: str) -> str | None:
-    """Run rattle-fmt on *text* and return the formatted output.
+def _format_with_toolchain(text: str) -> str | None:
+    """Run ``cargo rattle fmt --stdin`` and return the formatted output.
 
-    Returns None if rattle-fmt is not available or fails.
+    Returns None if ``cargo-rattle`` is not available or the command fails.
+    The toolchain formatter preserves CRLF line endings and handles all
+    Rattle-specific syntax (contracts, AnTT blocks, etc.) correctly.
     """
-    fmt_bin = _find_rattle_fmt()
-    if fmt_bin is None:
+    cargo_rattle = _find_cargo_rattle()
+    if cargo_rattle is None:
         return None
 
     try:
         result = subprocess.run(  # noqa: S603 — trusted binary from shutil.which
-            [fmt_bin, "-"],
-            input=text,
+            [cargo_rattle, "fmt", "--stdin"],
+            input=text.encode(),  # bytes both ways: text mode would change the line ends
             capture_output=True,
-            text=True,
             timeout=10,
         )
         if result.returncode == 0:
-            return result.stdout
-    except (subprocess.TimeoutExpired, FileNotFoundError, OSError):
+            return result.stdout.decode()
+    except (subprocess.TimeoutExpired, OSError, UnicodeError):
         pass
 
     return None
 
 
-def _basic_indent(text: str) -> str:
-    """Apply basic indentation normalization as a fallback formatter.
-
-    Rules:
-    - Lines after ``{`` increase indent by 4 spaces.
-    - Lines with ``}`` decrease indent by 4 spaces.
-    - Leading whitespace is normalized to the computed indent.
-    - Empty lines are preserved.
-    """
-    lines = text.splitlines(keepends=True)
-    result: list[str] = []
-    indent = 0
-
-    for raw_line in lines:
-        stripped = raw_line.strip()
-
-        if not stripped:
-            result.append("\n")
-            continue
-
-        # Decrease indent for closing braces
-        if stripped.startswith("}"):
-            indent = max(0, indent - 4)
-
-        result.append(" " * indent + stripped + "\n")
-
-        # Increase indent after opening braces (net open braces on this line)
-        net_open = stripped.count("{") - stripped.count("}")
-        if net_open > 0:
-            indent += 4 * net_open
-        elif net_open < 0 and not stripped.startswith("}"):
-            # Handle lines like "} else {" — already decremented above
-            indent = max(0, indent + 4 * net_open)
-
-    # Remove trailing newline if original didn't have one
-    if result and not text.endswith("\n"):
-        result[-1] = result[-1].rstrip("\n")
-
-    return "".join(result)
-
-
 def format_document(text: str) -> list[TextEdit]:
     """Format the full document, returning a list of TextEdit replacing the whole text.
 
-    Tries rattle-fmt first; falls back to basic indentation.
+    Delegates to ``cargo rattle fmt --stdin``.  When the toolchain formatter
+    is not installed, returns an empty list (no edits).
     """
-    formatted = _format_with_rattle_fmt(text)
-    if formatted is None:
-        formatted = _basic_indent(text)
+    formatted = _format_with_toolchain(text)
 
-    if formatted == text:
+    if formatted is None or formatted == text:
         return []
 
-    lines = text.splitlines()
-    last_line = max(0, len(lines) - 1)
-    last_char = len(lines[last_line]) if lines else 0
+    # To the very end: a text that ends with a line end has an empty line after it.
+    lines = re.split(r"\r\n|\r|\n", text)
+    last_line = len(lines) - 1
+    last_char = len(lines[-1].encode("utf-16-le")) // 2  # the protocol counts UTF-16 units
 
     return [
         TextEdit(

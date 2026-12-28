@@ -13,7 +13,7 @@ Language Server Protocol (LSP) implementation for the [Rattle](https://github.co
 | **Folding Ranges** | Collapsible regions for brace blocks, comment runs, and import groups |
 | **Semantic Tokens** | Rich syntax highlighting for keywords, types, functions, strings, numbers, comments, and contract keywords |
 | **Signature Help** | Function parameter hints at call sites with active-parameter tracking |
-| **Document Formatting** | Integration with `rattle-fmt`; fallback to built-in indent normalizer |
+| **Document Formatting** | Runs `cargo rattle fmt --stdin`; changes nothing where `cargo-rattle` or its formatter is missing (`RATTLE_COMPILER` names the compiler package that has it) |
 | **Code Actions** | Quick-fixes: add `requires`/`ensures` clauses, make variable mutable, add type annotations |
 | **Go to Definition** | Jump to `fn`, `struct`, `trait`, `let` declarations within a file |
 | **Find References** | Locate all usages of a symbol within a file |
