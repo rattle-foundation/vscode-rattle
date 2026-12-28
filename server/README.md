@@ -1,6 +1,6 @@
 # rattle-lsp
 
-Language Server Protocol (LSP) implementation for the [Rattle](https://github.com/saadfikri/rattle-mac) programming language.
+Language Server Protocol (LSP) implementation for the [Rattle](https://github.com/rattle-foundation/rattle) programming language.
 
 ## Features
 
@@ -26,11 +26,13 @@ Language Server Protocol (LSP) implementation for the [Rattle](https://github.co
 
 ## Install
 
+From this folder:
+
 ```bash
-pip install rattle-lsp
-# or
-pipx install rattle-lsp
+pipx install .
 ```
+
+`pipx install rattle-lsp` installs 0.2.0 from PyPI. That one is older than this folder: it formats with `rattle-fmt`, doesn't read the compiler's errors, and its rename also changes other names, strings and comments.
 
 ## Usage
 
@@ -44,7 +46,7 @@ Configure your editor to launch `rattle-lsp` for `.rt` files.
 
 ### VS Code
 
-Use the [rattle-mac VS Code extension](https://marketplace.visualstudio.com/items?itemName=saadfikri.rattle-mac) which bundles LSP support.
+The extension in this repository doesn't start the server yet; `CONTRIBUTING.md` has the steps. The [rattle-mac extension](https://marketplace.visualstudio.com/items?itemName=saadfikri.rattle-mac) starts it when `rattle-mac.lsp.enabled` is on. It doesn't contain the server, so install that first.
 
 ### Neovim (nvim-lspconfig)
 
@@ -68,7 +70,8 @@ The server resolves the compiler in this order:
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
-.venv/bin/python -m ruff check rattle_lsp/ test/
+.venv/bin/python -m ruff check .
+.venv/bin/python -m ruff format --check .
 .venv/bin/python -m mypy rattle_lsp/
 .venv/bin/python -m pytest test/
 ```
