@@ -49,11 +49,11 @@ jobs:
         run: |
           export RATTLE_PKG_DIR="$RUNNER_TEMP/rattle/rattle-x86_64-linux" EXT="$PWD" SHOTS="$RUNNER_TEMP/shots-plant"
           if WALK_PLANT_LEFTOVER=1 bash e2e/walk.sh close; then echo "a stray process was not noticed"; exit 1; fi
-      - name: Format Document with the real cargo-rattle fmt, and a folder that is not trusted starts no program, and a setting of the folder never counts
+      - name: Format Document with the real cargo-rattle fmt, and a folder that is not trusted starts no program, a setting of the folder never counts, and the Rattle language server starts only when it is asked for
         run: |
           export RATTLE_PKG_DIR="$RUNNER_TEMP/rattle/rattle-x86_64-linux"
           ln -s "$PWD" "$HOME/ext"
-          bash e2e/in-container.sh trust:dark trust-ws:dark format-real:dark
+          bash e2e/in-container.sh trust:dark trust-ws:dark format-real:dark rattle-lsp:dark
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:

@@ -1,0 +1,16 @@
+#!/usr/bin/env python3
+# A stand-in for cargo-rattle, for the suite `rattle-lsp`: `status` knows two functions of the workspace max-proved, one of them in a
+# file outside the folder, and `fmt` puts one line in front.
+import json
+import sys
+
+args = sys.argv[1:]
+if args == ["--help"]:
+    print("usage: cargo rattle {check,prove,fmt} ...")
+elif args == ["fmt", "--stdin"]:
+    line, text = "// from cargo-rattle fmt\n", sys.stdin.read()
+    sys.stdout.write(text if text.startswith(line) else line + text)
+elif args == ["status", "--json"]:
+    print(json.dumps({"format": 1, "crates": [{"functions": [
+        {"name": "max_proved::max", "file": "src/main.rt", "line": 3, "state": "not-proved", "contract": ["ensures"]},
+        {"name": "max_proved::main", "file": "../away.rt", "line": 1, "state": "no-contract"}]}]}))
