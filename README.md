@@ -6,7 +6,7 @@ Language Server Protocol (LSP) implementation for the [Rattle](https://github.co
 
 | Feature | Description |
 |---------|-------------|
-| **Diagnostics** | Real-time error highlighting via `rattle build --unproved` |
+| **Diagnostics** | Reads the compiler's errors and warnings. **Shows none yet with the current compiler**: the server still starts it as `rattle build --unproved FILE`, which it refuses |
 | **Hover** | Inline documentation for keywords, contract annotations, and types |
 | **Completion** | Keyword, contract snippet, and type completions with snippet syntax |
 | **Document Symbols** | Outline view for `fn`, `struct`, `trait`, `impl`, `mod`, `enum`, `const`, `type` |

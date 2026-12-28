@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from lsprotocol.types import DiagnosticSeverity
 
 from rattle_lsp.diagnostics import parse_rattle_errors
@@ -20,11 +21,98 @@ def _diags(stderr: str, uri: str = URI):
 
 
 # ---------------------------------------------------------------------------
-# Single-line parsing
+# Format 1: cargo-rattle multi-line output (the real compiler)
 # ---------------------------------------------------------------------------
 
 
-class TestSingleLine:
+class TestCargoRattleFormat:
+    """The real compiler prints: ``error: message\n  --> file:line:col``."""
+
+    def test_type_error(self):
+        stderr = (
+            "    Checking max_proved v0.1.0 (/home/u1/t/te)\n"
+            "error: a macro can't handle these tokens yet\n"
+            "  --> src/main.rt:12:5\n"
+            "   |\n"
+            '12 |     println!("max(3, "7") is {}.", max(3, 7));\n'
+            "   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n"
+            "\n"
+            "found 1 error\n"
+            "error: could not compile `max_proved`\n"
+        )
+        diags = _diags(stderr, "file:///home/u1/t/te/src/main.rt")
+        assert len(diags) == 1
+        d = diags[0]
+        assert d.message == "a macro can't handle these tokens yet"
+        assert d.severity == DiagnosticSeverity.Error
+        assert d.range.start.line == 11  # 12 - 1
+        assert d.range.start.character == 4  # 5 - 1
+        assert d.code is None  # no [CODE] in cargo-rattle format
+
+    def test_syntax_error(self):
+        stderr = (
+            "   Compiling m1 v0.1.0 (/home/u1/w/m1)\n"
+            "error: expected `;`\n"
+            "  --> src/main.rt:15:5\n"
+            "   |\n"
+            "15 |     let y = 1;\n"
+            "   |     ^^^\n"
+            "\n"
+            "found 1 error\n"
+            "error: could not compile `m1`\n"
+        )
+        diags = _diags(stderr, "file:///home/u1/w/m1/src/main.rt")
+        assert len(diags) == 1
+        assert diags[0].message == "expected `;`"
+        assert diags[0].range.start.line == 14
+        assert diags[0].range.start.character == 4
+
+    def test_warning_with_code(self):
+        stderr = (
+            "warning[W0042]: unused variable `x`\n"
+            "  --> main.rt:3:9\n"
+            "   |\n"
+            "3  |     let x = 1;\n"
+            "   |         ^\n"
+        )
+        diags = _diags(stderr)
+        assert len(diags) == 1
+        assert diags[0].severity == DiagnosticSeverity.Warning
+        assert diags[0].code == "W0042"
+        assert diags[0].message == "unused variable `x`"
+
+    def test_multiple_cargo_errors(self):
+        stderr = (
+            "error: first problem\n"
+            "  --> main.rt:1:1\n"
+            "   |\n"
+            "error: second problem\n"
+            "  --> main.rt:5:3\n"
+            "   |\n"
+        )
+        diags = _diags(stderr)
+        assert len(diags) == 2
+        assert diags[0].message == "first problem"
+        assert diags[1].message == "second problem"
+
+    def test_could_not_compile_not_matched(self):
+        """``error: could not compile`` has no ``-->`` location — not a diagnostic."""
+        stderr = "error: could not compile `foo`\n"
+        diags = _diags(stderr)
+        assert len(diags) == 0
+
+    def test_wrong_file_filtered(self):
+        stderr = "error: bad thing\n  --> other.rt:1:1\n"
+        diags = _diags(stderr)
+        assert len(diags) == 0
+
+
+# ---------------------------------------------------------------------------
+# Format 2: legacy single-line format (backwards compatibility)
+# ---------------------------------------------------------------------------
+
+
+class TestLegacyFormat:
     def test_parse_single_error(self):
         stderr = "main.rt:3:5: error[E0001]: unknown token"
         diags = _diags(stderr)
@@ -140,7 +228,7 @@ class TestEdgeCases:
         assert _diags(stderr) == []
 
     def test_partial_match_ignored(self):
-        # Missing the [CODE] part
+        # Missing the [CODE] part — legacy format requires it
         stderr = "main.rt:1:1: error: no code bracket"
         assert _diags(stderr) == []
 
@@ -166,10 +254,51 @@ class TestEdgeCases:
         assert len(diags) == 1
         assert "`:` after identifier" in diags[0].message
 
-    def test_real_rattle_format(self):
+    def test_legacy_format_in_full(self):
         stderr = "main.rt:1:1: error[E001]: expected fn"
         diags = _diags(stderr)
         assert len(diags) == 1
         assert diags[0].message == "expected fn"
         assert diags[0].range.start.line == 0
         assert diags[0].range.start.character == 0
+
+
+class TestPlaces:
+    def test_error_without_a_place_does_not_take_the_next_one(self):
+        out = "error: no place\nerror: second\n --> src/main.rt:3:5\n"
+        assert [d.message for d in parse_rattle_errors(out, "file:///p/src/main.rt")] == ["second"]
+
+    def test_name_with_a_space(self):
+        out = "error: a\n --> src/my file.rt:3:5\n"
+        assert len(parse_rattle_errors(out, "file:///p/src/my%20file.rt")) == 1
+
+    def test_windows_path(self):
+        out = "error: a\n --> C:\\my p\\src\\main.rt:3:5\n"
+        assert len(parse_rattle_errors(out, "file:///c%3A/my%20p/src/main.rt")) == 1
+
+    @pytest.mark.parametrize(
+        ("written", "document", "same"),
+        [
+            ("/p/sub/sub.rt", "file:///p/sub.rt", False),
+            ("/p/sub/sub.rt", "file:///p/sub/sub.rt", True),
+            ("src/a/mod.rt", "file:///p/src/b/mod.rt", False),
+            ("src/a/mod.rt", "file:///p/src/a/mod.rt", True),
+            ("./main.rt", "file:///p/main.rt", True),
+            ("C:\\p\\a\\m.rt", "file:///c%3A/p/b/m.rt", False),
+        ],
+    )
+    def test_file_of_the_same_name(self, written, document, same):
+        out = f"error: a\n --> {written}:3:5\n"
+        assert bool(parse_rattle_errors(out, document)) is same
+
+    def test_document_behind_a_link(self, tmp_path):
+        (tmp_path / "real").mkdir()
+        (tmp_path / "link").symlink_to(tmp_path / "real")
+        real = (tmp_path / "real").resolve() / "m.rt"
+        out = f"error: a\n --> {real}:3:5\n"
+        assert len(parse_rattle_errors(out, f"file://{tmp_path}/link/m.rt")) == 1
+
+    @pytest.mark.parametrize(("between", "found"), [(0, 1), (2, 1), (3, 0)])
+    def test_how_far_the_place_can_be(self, between, found):
+        out = "error: a\n" + "  more\n" * between + " --> src/main.rt:3:5\n"
+        assert len(parse_rattle_errors(out, "file:///p/src/main.rt")) == found
