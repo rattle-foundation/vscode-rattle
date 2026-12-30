@@ -2,6 +2,8 @@
 
 Language Server Protocol (LSP) implementation for the [Rattle](https://github.com/rattle-foundation/rattle) programming language.
 
+Maintained by [@saadfikri](https://github.com/saadfikri).
+
 ## Features
 
 | Feature | Description |
