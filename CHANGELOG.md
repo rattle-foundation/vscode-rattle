@@ -7,6 +7,7 @@
 - **Quick fixes that write the proof file.** On an open goal you can add the compiler's answer, or turn on the default tactic, in `proofs/Lib.antt`. You see the file that was written and can undo the change.
 - **Go to definition and hover** on the name of a function, from what `cargo-rattle status` lists. They know names and contracts, not types.
 - **On Windows**, *Prove* says that proofs need Linux and whether WSL or Docker is on this PC. It starts nothing.
+- A library that no program uses reads *Proved for this library alone* above its functions, and a proof says which targets it did not prove.
 - A file that changes while a proof runs no longer ends as *proved*.
 - *Proved* stays when a file is written again with the same text, or when the word of an earlier write arrives late. 0.2.0 showed *not proved* then.
 - The proof files of a package no longer show an error about a missing AnTT project file.

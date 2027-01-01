@@ -61,6 +61,8 @@ export interface Finished {
   upTo?: string[];
   /** What else the compiler says about what a yes covers */
   also?: string[];
+  /** The run left a target of the package out */
+  partial?: boolean;
 }
 
 /** The last line of `check` and `watch` (preview 3). `proved` is false there, whatever else is true. */
@@ -213,9 +215,10 @@ function names(v: unknown): string {
  * The keys of `prove-finished` that a reader of the verdict has to see (PROVE-JSON.md of cargo-rattle): a `proved` that rests
  * on assumed contracts or axioms, or that leaves contracts out, must not be shown as a plain "proved".
  */
-function caveats(o: Record<string, unknown>): { upTo?: string[]; also?: string[] } {
+function caveats(o: Record<string, unknown>): { upTo?: string[]; also?: string[]; partial?: boolean } {
   const upTo: string[] = [];
   const also: string[] = [];
+  const partial = Array.isArray(o.targets_not_proved) && o.targets_not_proved.length > 0;
   if (names(o.assumed)) {
     upTo.push(`The contracts of these foreign functions are taken on trust: ${names(o.assumed)}.`);
   }
@@ -235,17 +238,25 @@ function caveats(o: Record<string, unknown>): { upTo?: string[]; also?: string[]
   if (names(o.taken)) {
     upTo.push(`These crates were not proved by this run, their results were taken from a folder: ${names(o.taken)}.`);
   }
+  if (Array.isArray(o.targets_not_proved) && o.targets_not_proved.length > 0) {
+    const targets = o.targets_not_proved.map((t) => {
+      const { kind, name } = (t ?? {}) as { kind?: unknown; name?: unknown };
+      return `${str(kind) ?? "target"} ${str(name) ?? "?"}`;
+    });
+    also.push(`This run did not prove: ${names(targets)}.`);
+  }
   if (names(o.alone)) {
     also.push(`No proved program uses these libraries, so some checks did not run: ${names(o.alone)}.`);
   }
-  return { ...(upTo.length > 0 ? { upTo } : {}), ...(also.length > 0 ? { also } : {}) };
+  return { ...(upTo.length > 0 ? { upTo } : {}), ...(also.length > 0 ? { also } : {}), ...(partial ? { partial } : {}) };
 }
 
 /** The status item of a proof that went through: its words, and the sentences under them */
-export function provedStatus(fin: Pick<Finished, "upTo" | "also"> | undefined): { text: string; tip: string } {
+export function provedStatus(fin: Pick<Finished, "upTo" | "also" | "partial"> | undefined): { text: string; tip: string } {
   const upTo = fin?.upTo ?? [];
   const also = fin?.also ?? [];
-  const head = upTo.length > 0 ? "Proved up to assumptions." : "Every contract of the package was proved by the last run.";
+  const whole = fin?.partial ? "The last run proved what it read." : "Every contract of the package was proved by the last run.";
+  const head = upTo.length > 0 ? "Proved up to assumptions." : whole;
   return {
     text: upTo.length > 0 ? "$(check) Rattle: proved up to assumptions" : "$(check) Rattle: proved",
     tip: plain([head, ...upTo, ...also].join(" "), 1000),

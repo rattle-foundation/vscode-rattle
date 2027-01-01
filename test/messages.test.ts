@@ -218,6 +218,13 @@ test("JSON 0.1.0: a proof with assumed contracts or axioms is not shown as a pla
   assert.match(axioms.tip, /logic axioms: Prim\.Axiom\.lem\./);
 });
 
+test("a proof that left a target out does not say that every contract was proved", () => {
+  const fin = parseJsonLine(JSON.stringify({ reason: "prove-finished", version: 1, verdict: "proved", exit_status: 0, goals: 0, errors: 0, message: null, targets_not_proved: [{ kind: "example", name: "demo" }] })) as Finished;
+  const { tip } = provedStatus(fin);
+  assert.doesNotMatch(tip, /Every contract/);
+  assert.match(tip, /did not prove: example demo\./);
+});
+
 test("JSON: each other key that narrows a proved is said, and a plain proof stays plain", () => {
   const line = (extra: object) =>
     provedStatus(parseJsonLine(JSON.stringify({ reason: "prove-finished", version: 1, verdict: "proved", exit_status: 0, ...extra })) as Finished);

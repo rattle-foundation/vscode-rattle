@@ -41,6 +41,8 @@ test("Proved needs both: status says so, and a proof of this window ran on these
   assert.equal(lineState(none, { ...quiet, provedHere: true }).mark, "no-contract");
   assert.equal(lineState({ ...proved, state: "proved-up-to", upTo: ["getpid"] }, { ...quiet, provedHere: true }).label, "$(pass) Proved up to assumptions");
   assert.equal(lineState({ ...proved, state: "foreign" }, { ...quiet, provedHere: true }).mark, "foreign");
+  assert.equal(lineState({ ...proved, state: "proved-alone" }, { ...quiet, provedHere: true }).label, "$(pass) Proved for this library alone");
+  assert.equal(lineState({ ...proved, state: "proved-alone" }, quiet).label, "$(circle-outline) Not proved in this window");
 });
 
 test("a function is found where it stands now, not where status last saw it", () => {
