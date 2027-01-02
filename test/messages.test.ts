@@ -2,7 +2,7 @@ import { test } from "node:test";
 import * as assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { Goal, Problem, goalMessage, counterexample, formatCounterexample, parseHuman, parseJsonLine, UnsupportedVersion } from "../src/messages";
+import { Goal, Problem, goalMessage, counterexample, formatCounterexample, parseHuman, parseJsonLine, UnsupportedVersion, Finished, provedStatus, leftOutProblems, judgeProve, Item, columnIndex } from "../src/messages";
 
 const root = path.resolve(__dirname, "..", "..");
 const real = (n: string) => fs.readFileSync(path.join(root, "test", "fixtures", "real", n), "utf8");
@@ -205,4 +205,58 @@ test("preview 3: the tactic's new wording ('Take `x` = `0`: the hypotheses hold'
   ];
   assert.equal(formatCounterexample(counterexample(notes)), "args.x = 0, y = 3");
   assert.deepEqual(counterexample(["nothing to see"]), []);
+});
+
+const finished = (n: string) => json(n).split("\n").map((l) => parseJsonLine(l)).find((x): x is Finished => x?.kind === "finished")!;
+
+test("JSON 0.1.0: a proof with assumed contracts or axioms is not shown as a plain proved", () => {
+  const assumed = provedStatus(finished("rattle010-prove-assumed.jsonl"));
+  assert.equal(assumed.text, "$(check) Rattle: proved up to assumptions");
+  assert.match(assumed.tip, /foreign functions are taken on trust: ext::getpid\./);
+  const axioms = provedStatus(finished("rattle010-prove-axioms.jsonl"));
+  assert.equal(axioms.text, "$(check) Rattle: proved up to assumptions");
+  assert.match(axioms.tip, /logic axioms: Prim\.Axiom\.lem\./);
+});
+
+test("a proof that left a target out does not say that every contract was proved", () => {
+  const fin = parseJsonLine(JSON.stringify({ reason: "prove-finished", version: 1, verdict: "proved", exit_status: 0, goals: 0, errors: 0, message: null, targets_not_proved: [{ kind: "example", name: "demo" }] })) as Finished;
+  const { tip } = provedStatus(fin);
+  assert.doesNotMatch(tip, /Every contract/);
+  assert.match(tip, /did not prove: example demo\./);
+});
+
+test("JSON: each other key that narrows a proved is said, and a plain proof stays plain", () => {
+  const line = (extra: object) =>
+    provedStatus(parseJsonLine(JSON.stringify({ reason: "prove-finished", version: 1, verdict: "proved", exit_status: 0, ...extra })) as Finished);
+  assert.deepEqual(line({}), { text: "$(check) Rattle: proved", tip: "Every contract of the package was proved by the last run." });
+  for (const [extra, said] of [
+    [{ assumed_may_lack: true }, /may be more foreign functions/],
+    [{ contracts_not_checked: [{ package: "dep", about: ["x"] }] }, /NOT checked: dep\./],
+    [{ rust_dialect: ["r"] }, /Rust dialect.*: r\./],
+    [{ taken: ["t"] }, /taken from a folder: t\./],
+  ] as const) {
+    const s = line(extra);
+    assert.equal(s.text, "$(check) Rattle: proved up to assumptions");
+    assert.match(s.tip, said);
+  }
+  const alone = line({ alone: ["a", "b", "c", "d", "e", "f", "g"] });
+  assert.equal(alone.text, "$(check) Rattle: proved");
+  assert.match(alone.tip, /libraries, so some checks did not run: a, b, c, d, e and 2 more\./);
+});
+
+test("JSON 0.1.0: a file that prove did not read gets a warning, and the verdict stays what it was", () => {
+  const items = json("rattle010-prove-left-out.jsonl").split("\n").map((l) => parseJsonLine(l)).filter((x): x is Item => x !== undefined);
+  const problems = leftOutProblems(items);
+  assert.deepEqual(problems.map((p) => [p.file, p.severity, p.line]), [["proofs/NOTE.md", "warning", 1]]);
+  assert.match(problems[0].message, /did not read this, so nothing in it is checked\.$/);
+  assert.equal(judgeProve(items, 101).verdict, "refused");
+});
+
+test("JSON 0.1.0: a column counts characters, the editor counts UTF-16 units", () => {
+  const e = parseJsonLine(json("rattle010-check-wide-column.jsonl").split("\n")[0]) as Problem;
+  const line = "    /* ö 🦀🦀 */ let x: bool = a;";
+  assert.equal(e.column, 30);
+  assert.equal(columnIndex(line, e.column!), line.indexOf("= a") + 2);
+  assert.equal(columnIndex("abc", 1), 0);
+  assert.equal(columnIndex("abc", 9), 3);
 });

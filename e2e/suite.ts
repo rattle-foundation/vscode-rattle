@@ -592,7 +592,7 @@ async function walkCase(c: string): Promise<void> {
   const msgs = a.messages();
   const diags = vscode.languages.getDiagnostics(ed.document.uri).filter((x) => x.source === "rattle");
   if (c === "new") {
-    assert.match(a.statusText(), process.platform === "win32" ? /proofs need Linux/ : /proved/, a.statusText());
+    assert.match(a.statusText(), process.platform === "win32" ? /proofs need Linux|proof kit needed|proved for Linux/ : /proved/, a.statusText());
   }
   if (c === "type") {
     assert.equal(diags.length, 1);
@@ -870,7 +870,7 @@ async function windowsProve(): Promise<void> {
     await vscode.commands.executeCommand("rattle.prove");
     console.log("windows prove: " + JSON.stringify(asked));
     assert.equal(asked.length, 1, "the message came");
-    assert.match(asked[0].message, /^Rattle proves on Linux only, so nothing was started\./);
+    assert.match(asked[0].message, /^This preview of Rattle proves on Linux only, so nothing was started\./);
     assert.equal(/WSL is installed/.test(asked[0].message), fs.existsSync(path.join(process.env.ProgramFiles!, "WSL", "wsl.exe")));
     assert.deepEqual(asked[0].items, ["Open the install page"]);
     assert.equal(a.runs(), before, "nothing was started");
@@ -889,6 +889,63 @@ async function windowsProve(): Promise<void> {
   await vscode.commands.executeCommand("rattle.prove");
   await sleep(1500);
   await shot("windows-prove", true);
+}
+
+// Windows with a 0.1.0 package (RATTLE_PKG). Without the proof kit: Prove names the file and the folder and starts nothing.
+async function windowsNoKit(): Promise<void> {
+  const ed = await open("src/main.rt");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  const f = folder();
+  await a.refreshFunctions(f);
+  await lensesSay(ed.document, ["4 Prove (needs the proof kit)"], "the lens without the kit");
+  await waitFor("the status item", () => /proof kit needed/.test(a.statusText()), 5000);
+  const asked: { message: string; items: string[] }[] = [];
+  const real = vscode.window.showInformationMessage;
+  (vscode.window as { showInformationMessage: unknown }).showInformationMessage = (message: string, ...items: string[]) => {
+    asked.push({ message, items });
+    return Promise.resolve(undefined);
+  };
+  try {
+    const before = a.runs();
+    await vscode.commands.executeCommand("rattle.prove");
+    console.log("WALK|win-nokit|" + JSON.stringify(asked));
+    assert.equal(asked.length, 1);
+    assert.match(asked[0].message, /nothing was started\. Download rattle-x86_64-windows-prove\.zip/);
+    assert.match(asked[0].message, /the Rattle 0\.1\.0 release/);
+    assert.ok(asked[0].message.includes(path.join(process.env.RATTLE_PKG!, "prove", "KIT.json")), asked[0].message);
+    assert.deepEqual(asked[0].items, ["Open the release page"]);
+    assert.equal(a.runs(), before, "nothing was started");
+  } finally {
+    (vscode.window as { showInformationMessage: unknown }).showInformationMessage = real;
+  }
+}
+
+// With the kit: Prove proves the package, says that this is about Linux, and a wrong contract is refused at its line.
+async function windowsKit(): Promise<void> {
+  const ed = await open("src/main.rt");
+  const a = await api();
+  await setCompiler(process.env.RATTLE_PKG);
+  const f = folder();
+  await a.refreshFunctions(f);
+  console.log("WALK|win-kit|before|" + a.statusText() + "|" + JSON.stringify(await lenses(ed.document)));
+  assert.ok((await lenses(ed.document)).some((l) => / Prove$/.test(l)), "Prove, as on Linux");
+  await waitFor("the status item", () => /not proved/.test(a.statusText()), 5000);
+  await vscode.commands.executeCommand("rattle.prove");
+  console.log("WALK|win-kit|good|" + a.statusText() + "|" + JSON.stringify(a.state(f)) + "|" + JSON.stringify(await lenses(ed.document)));
+  assert.equal(a.state(f)?.phase, "proved", JSON.stringify(a.state(f)));
+  assert.match(a.statusText(), /proved for Linux/);
+  assert.match(a.state(f)?.note ?? "", /x86-64 Linux, not about the \.exe/);
+  await waitFor("the lens", async () => (await lenses(ed.document)).some((l) => l.includes("$(pass) Proved for Linux")), 30000);
+  const wrong = "#[total]\nfn double(x: u8) -> u32\n    requires { x < 128 }\n    ensures { result ≡ x + x + 1 }\n{\n    let y = x as u32;\n    y + y\n}\n\nfn main() {}\n";
+  await ed.edit((b) => b.replace(new vscode.Range(ed.document.positionAt(0), ed.document.positionAt(ed.document.getText().length)), wrong));
+  await vscode.commands.executeCommand("rattle.prove");
+  const diags = vscode.languages.getDiagnostics(ed.document.uri).filter((d) => d.source === "rattle");
+  console.log("WALK|win-kit|wrong|" + a.statusText() + "|" + JSON.stringify(diags.map((d) => [d.range.start.line + 1, d.code, d.message.slice(0, 200)])));
+  assert.equal(a.state(f)?.phase, "refused", JSON.stringify(a.state(f)));
+  assert.ok(diags.length > 0 && /Refused goal/.test(diags[0].message), JSON.stringify(diags));
+  const actions = await vscode.commands.executeCommand<vscode.CodeAction[]>("vscode.executeCodeActionProvider", ed.document.uri, diags[0].range);
+  console.log("WALK|win-kit|actions|" + JSON.stringify(actions.map((x) => x.title)));
 }
 
 /**
@@ -914,6 +971,8 @@ async function touched(): Promise<void> {
 const suites: Record<string, () => Promise<void>> = {
   touched,
   "win-prove": windowsProve,
+  "win-nokit": windowsNoKit,
+  "win-kit": windowsKit,
   functions,
   moved,
   "walk-offline": walkOffline,

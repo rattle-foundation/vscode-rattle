@@ -1,5 +1,7 @@
 // What `cargo-rattle status --json` says of each function, and what the editor may say of it. No dependency on VS Code.
 
+import { LINUX_ONLY_NOTE } from "./windows";
+
 export interface FunctionInfo {
   /** As `status` writes it: the crate, the modules and the name */
   name: string;
@@ -72,6 +74,8 @@ export interface Context {
   proving: boolean;
   /** Open goals of this function in the last run of this window, if its text did not change since */
   goals: number;
+  /** Set on Windows with the proof kit ("for-linux") and on macOS ("never") */
+  here?: "for-linux" | "never";
 }
 
 export type Mark = "proved" | "open" | "unproved" | "changed" | "proving" | "no-contract" | "foreign" | "not-compiled";
@@ -96,6 +100,9 @@ export function lineState(f: FunctionInfo, c: Context): LineState {
   if (f.state === "not-compiled") {
     return { mark: "not-compiled", label: "$(info) Not compiled", detail: "The last proof did not include this function." };
   }
+  if (c.here === "never") {
+    return { mark: "unproved", label: "$(info) Proofs need Linux", detail: "Nothing is proved on macOS. Prove on x86-64 Linux." };
+  }
   if (c.proving) {
     return { mark: "proving", label: "$(sync~spin) Proving", detail: "cargo-rattle prove is running." };
   }
@@ -105,13 +112,20 @@ export function lineState(f: FunctionInfo, c: Context): LineState {
   if (c.goals > 0) {
     return { mark: "open", label: `$(error) ${c.goals} open goal${c.goals === 1 ? "" : "s"}`, detail: "Each one is in Problems, at its line." };
   }
+  const linux = c.here === "for-linux";
+  const proved = linux ? "$(pass) Proved for Linux" : "$(pass) Proved";
+  const notExe = linux ? ` ${LINUX_ONLY_NOTE}` : "";
   if (c.provedHere && f.state === "proved") {
-    return { mark: "proved", label: "$(pass) Proved", detail: "The last proof went through for the files as they are now." };
+    return { mark: "proved", label: proved, detail: `The last proof went through for the files as they are now.${notExe}` };
   }
   if (c.provedHere && f.state === "proved-up-to") {
-    return { mark: "proved", label: "$(pass) Proved up to assumptions", detail: `Proved, taking the contracts of these foreign functions on trust: ${f.upTo.join(", ")}.` };
+    return { mark: "proved", label: `${proved} up to assumptions`, detail: `Proved, taking these on trust (foreign functions' contracts and logic axioms): ${f.upTo.join(", ")}.${notExe}` };
   }
-  if (f.state === "proved" || f.state === "proved-up-to") {
+  if (c.provedHere && f.state === "proved-alone") {
+    const trust = f.upTo.length > 0 ? ` Taken on trust: ${f.upTo.join(", ")}.` : "";
+    return { mark: "proved", label: `${proved} ${linux ? "(this library alone)" : "for this library alone"}`, detail: `No proved program uses this library, so some checks did not run.${trust}${notExe}` };
+  }
+  if (f.state === "proved" || f.state === "proved-up-to" || f.state === "proved-alone") {
     return { mark: "unproved", label: "$(circle-outline) Not proved in this window", detail: "cargo-rattle status finds an earlier verdict for these files. Prove to see it here." };
   }
   return { mark: "unproved", label: "$(circle-outline) Not proved", detail: "No proof covers this contract yet." };

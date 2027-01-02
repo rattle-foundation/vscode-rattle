@@ -5,6 +5,8 @@
 //   parseHuman     the text of `check` and `prove` for a person, for a cargo-rattle that has no JSON flag
 // A reader never invents a place: what the compiler gave no line for has none.
 
+import { LINUX_ONLY_NOTE } from "./windows";
+
 export interface Fact {
   name: string;
   text: string;
@@ -57,6 +59,12 @@ export interface Finished {
   goals: number;
   errors: number;
   message: string | null;
+  /** What the word `proved` is up to; absent for a proof that takes nothing on trust */
+  upTo?: string[];
+  /** What else the compiler says about what a yes covers */
+  also?: string[];
+  /** The run left a target of the package out */
+  partial?: boolean;
 }
 
 /** The last line of `check` and `watch` (preview 3). `proved` is false there, whatever else is true. */
@@ -69,7 +77,24 @@ export interface CheckFinished {
   message: string | null;
 }
 
-export type Item = Goal | Problem | Finished | CheckFinished;
+/** The files of specs/, lemmas/ or proofs/ that no step of `prove` read (at most 50 are named) */
+export interface LeftOut {
+  kind: "left-out";
+  files: { file: string; hint?: string }[];
+}
+
+export type Item = Goal | Problem | Finished | CheckFinished | LeftOut;
+
+/** A file that was not read says so at the file: nobody should take it for one that was checked */
+export function leftOutProblems(items: Item[]): Problem[] {
+  return items
+    .filter((i): i is LeftOut => i.kind === "left-out")
+    .flatMap((i) => i.files)
+    .map((f) => {
+      const message = `\`cargo rattle prove\` did not read this, so nothing in it is checked${f.hint ? ` (${f.hint})` : ""}.`;
+      return { kind: "error", severity: "warning", code: null, message: plain(message), file: f.file, line: 1, column: 1, rendered: "" };
+    });
+}
 
 export class UnsupportedVersion extends Error {}
 
@@ -138,6 +163,13 @@ export function parseJsonLine(line: string): Item | undefined {
         : [],
     };
   }
+  if (reason === "left-out") {
+    const files = (Array.isArray(o.files) ? o.files : []) as ({ file?: unknown; hint?: unknown } | null)[];
+    return {
+      kind: "left-out",
+      files: files.flatMap((f) => (str(f?.file) === undefined ? [] : [{ file: str(f?.file)!, hint: str(f?.hint) }])),
+    };
+  }
   if (reason === "error") {
     return {
       kind: "error",
@@ -170,9 +202,68 @@ export function parseJsonLine(line: string): Item | undefined {
       goals: num(o.goals) ?? 0,
       errors: num(o.errors) ?? 0,
       message: str(o.message) ?? null,
+      ...caveats(o),
     };
   }
   return undefined;
+}
+
+function names(v: unknown): string {
+  const all = (Array.isArray(v) ? v : []).filter((x): x is string => typeof x === "string");
+  return all.slice(0, 5).join(", ") + (all.length > 5 ? ` and ${all.length - 5} more` : "");
+}
+
+/**
+ * The keys of `prove-finished` that a reader of the verdict has to see (PROVE-JSON.md of cargo-rattle): a `proved` that rests
+ * on assumed contracts or axioms, or that leaves contracts out, must not be shown as a plain "proved".
+ */
+function caveats(o: Record<string, unknown>): { upTo?: string[]; also?: string[]; partial?: boolean } {
+  const upTo: string[] = [];
+  const also: string[] = [];
+  const partial = Array.isArray(o.targets_not_proved) && o.targets_not_proved.length > 0;
+  if (names(o.assumed)) {
+    upTo.push(`The contracts of these foreign functions are taken on trust: ${names(o.assumed)}.`);
+  }
+  if (o.assumed_may_lack === true) {
+    upTo.push("There may be more foreign functions than the compiler could name.");
+  }
+  if (names(o.axioms)) {
+    upTo.push(`The proof uses these logic axioms: ${names(o.axioms)}.`);
+  }
+  if (Array.isArray(o.contracts_not_checked) && o.contracts_not_checked.length > 0) {
+    const packages = o.contracts_not_checked.map((p) => str((p as { package?: unknown } | null)?.package) ?? "?");
+    upTo.push(`The contracts of these packages were NOT checked: ${names(packages)}.`);
+  }
+  if (names(o.rust_dialect)) {
+    upTo.push(`Of these packages in the Rust dialect only the absence of undefined behavior is proved: ${names(o.rust_dialect)}.`);
+  }
+  if (names(o.taken)) {
+    upTo.push(`These crates were not proved by this run, their results were taken from a folder: ${names(o.taken)}.`);
+  }
+  if (Array.isArray(o.targets_not_proved) && o.targets_not_proved.length > 0) {
+    const targets = o.targets_not_proved.map((t) => {
+      const { kind, name } = (t ?? {}) as { kind?: unknown; name?: unknown };
+      return `${str(kind) ?? "target"} ${str(name) ?? "?"}`;
+    });
+    also.push(`This run did not prove: ${names(targets)}.`);
+  }
+  if (names(o.alone)) {
+    also.push(`No proved program uses these libraries, so some checks did not run: ${names(o.alone)}.`);
+  }
+  return { ...(upTo.length > 0 ? { upTo } : {}), ...(also.length > 0 ? { also } : {}), ...(partial ? { partial } : {}) };
+}
+
+/** The status item of a proof that went through: its words, and the sentences under them */
+export function provedStatus(fin: Pick<Finished, "upTo" | "also" | "partial"> | undefined, onWindows = false): { text: string; tip: string } {
+  const upTo = fin?.upTo ?? [];
+  const also = fin?.also ?? [];
+  const whole = fin?.partial ? "The last run proved what it read." : "Every contract of the package was proved by the last run.";
+  const head = upTo.length > 0 ? "Proved up to assumptions." : whole;
+  const proved = onWindows ? "$(check) Rattle: proved for Linux" : "$(check) Rattle: proved";
+  return {
+    text: upTo.length > 0 ? `${proved} up to assumptions` : proved,
+    tip: plain([head, ...(onWindows ? [LINUX_ONLY_NOTE] : []), ...upTo, ...also].join(" "), 1000),
+  };
 }
 
 function brokenBy(v: unknown): Goal["brokenBy"] {
@@ -182,6 +273,14 @@ function brokenBy(v: unknown): Goal["brokenBy"] {
   const b = v as Record<string, unknown>;
   const text = str(b.text);
   return text === undefined || text.trim() === "" ? undefined : { how: b.how === "ran" ? "ran" : "fits", text };
+}
+
+/**
+ * Where a column of the compiler is in a line of the editor. The compiler counts characters from 1, VS Code counts UTF-16
+ * units from 0: they differ after a character outside the basic plane, such as an emoji in a comment or a string.
+ */
+export function columnIndex(line: string, column: number): number {
+  return Array.from(line).slice(0, Math.max(0, column - 1)).join("").length;
 }
 
 /**

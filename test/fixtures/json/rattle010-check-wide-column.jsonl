@@ -1,0 +1,2 @@
+{"reason":"error","version":1,"id":0,"kind":"error","severity":"error","code":null,"crate":null,"message":"expected `bool`, found `u32`","file":"src/main.rt","line":2,"column":30,"exact_to":"column","rendered":"error: expected `bool`, found `u32`\n --> src/main.rt:2:30\n  |\n2 |     /* \u00f6 \ud83e\udd80\ud83e\udd80 */ let x: bool = a;\n  |                              ^\n"}
+{"reason":"check-finished","version":1,"verdict":"refused","proved":false,"exit_status":101,"errors":1,"warnings":0,"seconds":0.16,"message":null}
