@@ -9,7 +9,8 @@ import * as path from "node:path";
 import { execFileSync } from "node:child_process";
 import { Command, Env, locateAntt, locateCargoRattle } from "../src/locate";
 import { capture, run } from "../src/runner";
-import { parseHuman } from "../src/messages";
+import { Goal, judgeProve, parseHuman, parseJsonLine } from "../src/messages";
+import { Host, provingHere } from "../src/windows";
 
 const pkg = process.env.RATTLE_WIN_PKG;
 const skip = process.platform !== "win32" || !pkg ? "needs Windows and RATTLE_WIN_PKG" : false;
@@ -63,7 +64,7 @@ test("cargo-rattle runs, new + check in a folder with spaces, and an error has i
   const c = found(locateCargoRattle(env("C:\\nowhere", []), pkg!));
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "a folder with spaces "));
   const v = await capture(c, ["--version"], base);
-  assert.match(v.text, /cargo rattle 0\.1\.0/);
+  assert.match(v.text, /cargo[ -]rattle 0\.1\.0/);
   assert.equal((await capture(c, ["new", "max proj", "--name", "maxproj"], base)).exitStatus, 0);
   const proj = path.join(base, "max proj");
   const main = path.join(proj, "src", "main.rt");
@@ -75,13 +76,46 @@ test("cargo-rattle runs, new + check in a folder with spaces, and an error has i
   assert.ok(fs.existsSync(path.join(proj, e.file!)), "the address leads to the file when joined to the package folder");
 });
 
-test("prove says in a sentence that Windows proves nothing", { skip }, async () => {
+const withKit = fs.existsSync(path.join(pkg ?? "", "prove", "KIT.json"));
+
+const host = (): Host => ({
+  ...env("C:\\nowhere", []),
+  variable: () => undefined,
+  readText: (p) => (fs.existsSync(p) ? fs.readFileSync(p, "utf8") : undefined),
+});
+
+test("without the proof kit: the extension sees it, and cargo-rattle says which file and folder", { skip: skip || (withKit ? "this package has its kit" : false) }, async () => {
   const c = found(locateCargoRattle(env("C:\\nowhere", []), pkg!));
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "p "));
   await capture(c, ["new", "p1"], base);
-  const r = await capture(c, ["prove", "--message-format", "json"], path.join(base, "p1"));
+  const project = path.join(base, "p1");
+  assert.deepEqual(provingHere("win32", host(), c.file, project), { how: "no-kit", folder: path.dirname(c.file), version: "0.1.0" });
+  const r = await capture(c, ["prove", "--message-format", "json"], project);
   assert.equal(r.exitStatus, 1);
-  assert.match(r.text, /`prove` is for Linux only/);
+  assert.match(r.text, /has no proof kit.*rattle-x86_64-windows-prove\.zip/);
+});
+
+const wrong = "#[total]\nfn double(x: u8) -> u32\n    requires { x < 128 }\n    ensures { result ≡ x + x + 1 }\n{\n    let y = x as u32;\n    y + y\n}\n\nfn main() {}\n";
+
+test("with the proof kit: a real proof, and a wrong contract is refused with its goal", { skip: skip || (withKit ? false : "this package has no proof kit"), timeout: 900000 }, async () => {
+  const c = found(locateCargoRattle(env("C:\\nowhere", []), pkg!));
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "kit proof "));
+  await capture(c, ["new", "p1"], base);
+  const project = path.join(base, "p1");
+  assert.deepEqual(provingHere("win32", host(), c.file, project), { how: "kit" });
+  const prove = async () => {
+    const r = await capture(c, ["prove", "--message-format", "json"], project);
+    const items = r.text.split("\n").map((l) => parseJsonLine(l.trim())).filter((i) => i !== undefined);
+    return { items, verdict: judgeProve(items, r.exitStatus).verdict, text: r.text };
+  };
+  const good = await prove();
+  assert.equal(good.verdict, "proved", good.text);
+  fs.writeFileSync(path.join(project, "src", "main.rt"), wrong);
+  const bad = await prove();
+  assert.equal(bad.verdict, "refused", bad.text);
+  const goal = bad.items.find((i) => i.kind === "goal") as Goal;
+  assert.ok(goal, bad.text);
+  assert.ok(fs.existsSync(path.resolve(project, goal.file!)), goal.file);
 });
 
 test("stop ends the whole tree of a run, not only its first process", { skip }, async () => {

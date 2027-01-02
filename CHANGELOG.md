@@ -6,7 +6,8 @@
 - **The state of each function, above it.** Proved, open goals, not proved, changed since the last proof, or no contract. *Proved* appears only after a proof in this window ended with it, for the files as they are now.
 - **Quick fixes that write the proof file.** On an open goal you can add the compiler's answer, or turn on the default tactic, in `proofs/Lib.antt`. You see the file that was written and can undo the change.
 - **Go to definition and hover** on the name of a function, from what `cargo-rattle status` lists. They know names and contracts, not types.
-- **On Windows**, *Prove* says that proofs need Linux and whether WSL or Docker is on this PC. It starts nothing.
+- **On Windows**, *Prove* runs when the proof kit of Rattle 0.1.0 is in the compiler's folder (`rattle-x86_64-windows-prove.zip` of the release, unpacked so that `prove\KIT.json` exists there). The proof is about the program for x86-64 Linux, not about the `.exe`, and the extension says *Proved for Linux*. Without the kit, *Prove* says which file to download and where to unpack it, and starts nothing. With a preview of Rattle for Windows it says that proofs need Linux.
+- **On macOS**, which Rattle 0.1.0 supports as a first preview, checking, building and running work and nothing is proved. The status item and the line above a function say that proofs need Linux.
 - A library that no program uses reads *Proved for this library alone* above its functions, and a proof says which targets it did not prove.
 - A file that changes while a proof runs no longer ends as *proved*.
 - *Proved* stays when a file is written again with the same text, or when the word of an earlier write arrives late. 0.2.0 showed *not proved* then.
@@ -15,7 +16,7 @@
 - A file in `specs/`, `lemmas/` or `proofs/` that the proof did not read gets a warning.
 - The mark of an error sits at the right place in a line that has an emoji in front of it.
 
-**Which Rattle.** Made for Rattle 0.1.0. Everything above also works with preview 2, and none of it needs preview 3. Two things that the extension already read need preview 3: the values that break a goal in your own names (with a run of the function on them, where `prove` can), and the errors of `check` as data. With preview 2 the values come as the compiler writes them, and the errors of `check` are read from its text.
+**Which Rattle.** Made for Rattle 0.1.0. Proving on Windows and the Mac package need 0.1.0. The rest also works with preview 2, and none of it needs preview 3. Two things that the extension already read need preview 3: the values that break a goal in your own names (with a run of the function on them, where `prove` can), and the errors of `check` as data. With preview 2 the values come as the compiler writes them, and the errors of `check` are read from its text.
 
 ## 0.2.0
 

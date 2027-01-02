@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { LanguageClient, LanguageClientOptions, ServerOptions, TransportKind } from "vscode-languageclient/node";
 import { interpretFormat, listsFmt } from "./fmt";
-import { Command, Env, INSTALL_URL, locateAntt, locateCargoRattle } from "./locate";
+import { Command, INSTALL_URL, locateAntt, locateCargoRattle } from "./locate";
 import {
   CheckFinished,
   Finished,
@@ -25,7 +25,7 @@ import { Running, capture, filter, run } from "./runner";
 import { FunctionInfo, Status, findFunction, lineState, parseStatus } from "./functions";
 import { addAnswer, addTactic } from "./proofs";
 import { snapshot } from "./snapshot";
-import { linuxHere, windowsHelp } from "./windows";
+import { Host, MAC_HELP, Proving, cannotStatus, kitHelp, linuxHere, proveLens, provingHere, releasePage, windowsHelp, LINUX_ONLY_NOTE } from "./windows";
 
 type Phase = "unproved" | "checking" | "proving" | "proved" | "refused";
 
@@ -84,8 +84,17 @@ let jsonSupport = new Map<string, { json: boolean; offline: boolean }>();
 const MAX_DIAGNOSTICS = 500;
 const MAX_KEPT_LINES = 20000;
 
-function env(): Env {
+function env(): Host {
   return {
+    variable: (name) => process.env[name],
+    readText: (p) => {
+      try {
+        const st = fs.statSync(p);
+        return st.isFile() && st.size <= 1 << 16 ? fs.readFileSync(p, "utf8") : undefined;
+      } catch {
+        return undefined;
+      }
+    },
     platform: process.platform,
     home: os.homedir(),
     pathEntries: (process.env.PATH ?? process.env.Path ?? "").split(path.delimiter),
@@ -120,6 +129,12 @@ let compilerMissing = false;
 function refreshCompiler(): void {
   compilerMissing = !("found" in locateCargoRattle(env(), config().get<string>("compilerPath", "")));
   renderStatus();
+}
+
+/** What can be proved for the package in `folder`, with the compiler that `cargo-rattle` will take for it */
+function proving(folder: string | undefined): Proving {
+  const r = locateCargoRattle(env(), config().get<string>("compilerPath", ""));
+  return provingHere(process.platform, env(), "found" in r ? r.found.file : undefined, folder);
 }
 
 function tellMissing(message: string): void {
@@ -265,11 +280,12 @@ function filesNow(folder: string): () => string | undefined {
   return () => (read ??= { files: snapshot(folder) }).files;
 }
 
-function stateOf(folder: string, f: FunctionInfo, now = filesNow(folder)) {
+function stateOf(folder: string, f: FunctionInfo, now = filesNow(folder), how = proving(folder).how) {
   const p = proofs.get(folder);
   const same = p !== undefined && !unsaved(folder) && p.files !== undefined && p.files === now();
   const full = path.resolve(folder, f.file);
   return lineState(f, {
+    here: how === "kit" ? "for-linux" : how === "mac" ? "never" : undefined,
     proving: states.get(folder)?.phase === "proving",
     changed: p !== undefined && !same,
     provedHere: same && p.proved && states.get(folder)?.phase === "proved",
@@ -301,13 +317,12 @@ function functionLenses(doc: vscode.TextDocument): vscode.CodeLens[] {
   const lenses: vscode.CodeLens[] = [];
   const shownHere = functionsIn(doc);
   const now = shownHere.length > 0 ? filesNow(shownHere[0].folder) : undefined;
+  const here = shownHere.length > 0 ? proving(shownHere[0].folder) : undefined;
   for (const { folder, f, line } of shownHere) {
-    const s = stateOf(folder, f, now);
+    const s = stateOf(folder, f, now, here!.how);
     const r = new vscode.Range(line, 0, line, 0);
     if (f.contract.length > 0 && f.state !== "foreign" && f.short !== "main") {
-      lenses.push(new vscode.CodeLens(r, process.platform === "win32"
-        ? { title: "Prove (needs Linux)", command: "rattle.prove", tooltip: "Say how to prove from this PC" }
-        : { title: "Prove", command: "rattle.prove", tooltip: "Proves the whole package, this function with it" }));
+      lenses.push(new vscode.CodeLens(r, { ...proveLens(here!), command: "rattle.prove" }));
     }
     lenses.push(new vscode.CodeLens(r, { title: s.label, command: "rattle.explainFunction", tooltip: s.detail, arguments: [folder, f.name] }));
   }
@@ -359,15 +374,16 @@ const hovers: vscode.HoverProvider = {
   },
 };
 
-const WINDOWS_NOTE = process.platform === "win32" ? "Proofs need Linux: nothing models Windows, so cargo-rattle prove is for Linux only. Saving still checks the code and its types." : undefined;
-
-function statusLabel(s: PackageState | undefined): { text: string; tip: string } {
-  if (process.platform === "win32" && (!s || s.phase === "unproved")) {
-    // nothing can be proved here: do not say "not proved", as if a proof were one click away
-    return { text: "$(info) Rattle: proofs need Linux", tip: `${WINDOWS_NOTE ?? ""} Click to check the code and its types.${s?.note && !/^`?prove`? is for Linux only/.test(s.note) ? " " + s.note : ""}` };
+function statusLabel(s: PackageState | undefined, p: Proving): { text: string; tip: string } {
+  const cannot = cannotStatus(p);
+  if (cannot && (!s || s.phase === "unproved")) {
+    // nothing can be proved as things are: do not say "not proved", as if a proof were one click away
+    const why = s?.note && !/^`?prove`? (is for Linux only|does not run on a Mac)/.test(s.note) ? " " + s.note : "";
+    return { text: cannot.text, tip: cannot.tip + why };
   }
+  const notExe = p.how === "kit" ? ` ${LINUX_ONLY_NOTE}` : "";
   if (!s) {
-    return { text: "$(circle-outline) Rattle: not proved", tip: WINDOWS_NOTE ?? "Nothing has been proved in this package. Click to prove it." };
+    return { text: "$(circle-outline) Rattle: not proved", tip: `Nothing has been proved in this package. Click to prove it.${notExe}` };
   }
   switch (s.phase) {
     case "checking":
@@ -382,7 +398,7 @@ function statusLabel(s: PackageState | undefined): { text: string; tip: string }
         tip: s.note ?? `${s.goals} open goal(s), ${s.errors} error(s). Click to prove again.`,
       };
     default:
-      return { text: "$(circle-outline) Rattle: not proved", tip: s.note ?? WINDOWS_NOTE ?? "The code was read and its types checked. No contract has been proved. Click to prove the package." };
+      return { text: "$(circle-outline) Rattle: not proved", tip: s.note ?? `The code was read and its types checked. No contract has been proved. Click to prove the package.${notExe}` };
   }
 }
 
@@ -421,8 +437,9 @@ function renderStatus(): void {
     return;
   }
   const s = states.get(folder);
-  const { text, tip } = statusLabel(s);
-  showStatus(text, tip, s?.phase === "proving" || s?.phase === "checking" ? "rattle.cancel" : process.platform === "win32" ? "rattle.check" : "rattle.prove");
+  const p = proving(folder);
+  const { text, tip } = statusLabel(s, p);
+  showStatus(text, tip, s?.phase === "proving" || s?.phase === "checking" ? "rattle.cancel" : p.how === "windows-old" || p.how === "mac" ? "rattle.check" : "rattle.prove");
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -765,7 +782,7 @@ async function runPackage(folder: string, mode: "check" | "prove", explicit = fa
     if (verdict === "proved" && moved) {
       setState(folder, { phase: "unproved", goals: 0, errors: 0, note: "Files changed while the proof ran. Prove again." });
     } else if (verdict === "proved") {
-      const said = provedStatus(items.find((i): i is Finished => i.kind === "finished"));
+      const said = provedStatus(items.find((i): i is Finished => i.kind === "finished"), process.platform === "win32");
       setState(folder, { phase: "proved", goals: 0, errors: 0, label: said.text, note: said.tip });
     } else {
       setState(folder, { phase: "refused", goals: goals.length, errors: errorCount, note: verdict === "timed_out" ? "A step ran for more than an hour." : undefined });
@@ -852,6 +869,8 @@ async function formatDocument(doc: vscode.TextDocument, token: vscode.Cancellati
 const ANTT_MISSING =
   process.platform === "win32"
     ? `antt was not found, so .antt files get colors only. The Windows package of Rattle has none: take antt-x86_64-windows.zip from the same release (${INSTALL_URL}), unpack it, and put the path of antt.exe in the setting rattle.anttPath.`
+    : process.platform === "darwin"
+    ? `antt was not found, so .antt files get colors only. The Mac package of Rattle has none: take antt-aarch64-macos.tar.gz from the same release (${INSTALL_URL}), unpack it, and put the path of antt in the setting rattle.anttPath.`
     : `antt was not found, so .antt files get colors only. Put the path of antt in the setting rattle.anttPath, or install a Rattle package that has it (${INSTALL_URL}).`;
 let anttMissing = false;
 let anttMissingShown: string | undefined;
@@ -965,25 +984,26 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
     }
   };
 
-  /** Proofs are for Linux. Say what this PC has; a program starts only when the person picks a button that says so. */
-  const proveOnWindows = async () => {
-    if (!packageOfActive()) {
-      explainNoPackage();
-      return;
-    }
-    const message = windowsHelp(linuxHere(env(), process.env.ProgramFiles ?? "C:\\Program Files"));
+  /** Nothing can be proved as things are. Say what to do; a program starts only when the person picks a button that says so. */
+  const proveElsewhere = async (p: Proving) => {
+    const onPc = () => linuxHere(env(), process.env.ProgramFiles ?? "C:\\Program Files");
+    const message = p.how === "mac" ? MAC_HELP : p.how === "no-kit" ? plain(kitHelp(p, onPc()), 2000) : windowsHelp(onPc());
     shown.push(message);
     const reopen = "Reopen in WSL";
     const install = "Open the install page";
+    const release = "Open the release page";
     // the WSL extension registers its command only once it has started, so ask for the extension, not only for the command
-    const canReopen = vscode.extensions.getExtension("ms-vscode-remote.remote-wsl") !== undefined
-      || (await vscode.commands.getCommands(true)).includes("remote-wsl.reopenInWSL");
+    const canReopen = p.how !== "mac" && (vscode.extensions.getExtension("ms-vscode-remote.remote-wsl") !== undefined
+      || (await vscode.commands.getCommands(true)).includes("remote-wsl.reopenInWSL"));
+    const buttons = [...(canReopen ? [reopen] : []), p.how === "no-kit" ? release : install];
     // not awaited: the command ends now, and a button is followed when the person picks one
-    void vscode.window.showInformationMessage(message, ...(canReopen ? [reopen, install] : [install])).then((pick) => {
+    void vscode.window.showInformationMessage(message, ...buttons).then((pick) => {
       if (pick === reopen) {
         void vscode.commands.executeCommand("remote-wsl.reopenInWSL");
       } else if (pick === install) {
         void vscode.env.openExternal(vscode.Uri.parse(INSTALL_URL));
+      } else if (pick === release && p.how === "no-kit") {
+        void vscode.env.openExternal(vscode.Uri.parse(releasePage(p.version)));
       }
     });
   };
@@ -1049,7 +1069,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
   };
 
   context.subscriptions.push(
-    vscode.commands.registerCommand("rattle.prove", () => (process.platform === "win32" ? proveOnWindows() : prove())),
+    vscode.commands.registerCommand("rattle.prove", () => {
+      const folder = packageOfActive();
+      const p = proving(folder);
+      if (p.how === "linux" || p.how === "kit") {
+        return prove();
+      }
+      if (!folder) {
+        explainNoPackage();
+        return undefined;
+      }
+      return proveElsewhere(p);
+    }),
     vscode.commands.registerCommand("rattle.explainFunction", (folder: string, name: string) => {
       const f = functions.get(folder)?.functions.find((x) => x.name === name);
       if (f) {
@@ -1092,8 +1123,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Api> {
           if (/^\s*(pub\s+)?fn\s+main\s*\(/.test(doc.lineAt(i).text)) {
             const r = new vscode.Range(i, 0, i, 0);
             lenses.push(new vscode.CodeLens(r, { title: "Run", command: "rattle.run", tooltip: "Build the package and run it" }));
-            if (process.platform !== "win32") {
-              // the Windows package proves nothing: no button that can only say so
+            const how = proving(packageFolder(doc.uri.fsPath)).how;
+            if (how === "linux" || how === "kit") {
+              // where nothing can be proved as things are: no button that can only say so
               lenses.push(new vscode.CodeLens(r, { title: "Prove", command: "rattle.prove", tooltip: "Prove the contracts of the package" }));
             }
           }

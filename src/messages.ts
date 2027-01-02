@@ -5,6 +5,8 @@
 //   parseHuman     the text of `check` and `prove` for a person, for a cargo-rattle that has no JSON flag
 // A reader never invents a place: what the compiler gave no line for has none.
 
+import { LINUX_ONLY_NOTE } from "./windows";
+
 export interface Fact {
   name: string;
   text: string;
@@ -252,14 +254,15 @@ function caveats(o: Record<string, unknown>): { upTo?: string[]; also?: string[]
 }
 
 /** The status item of a proof that went through: its words, and the sentences under them */
-export function provedStatus(fin: Pick<Finished, "upTo" | "also" | "partial"> | undefined): { text: string; tip: string } {
+export function provedStatus(fin: Pick<Finished, "upTo" | "also" | "partial"> | undefined, onWindows = false): { text: string; tip: string } {
   const upTo = fin?.upTo ?? [];
   const also = fin?.also ?? [];
   const whole = fin?.partial ? "The last run proved what it read." : "Every contract of the package was proved by the last run.";
   const head = upTo.length > 0 ? "Proved up to assumptions." : whole;
+  const proved = onWindows ? "$(check) Rattle: proved for Linux" : "$(check) Rattle: proved";
   return {
-    text: upTo.length > 0 ? "$(check) Rattle: proved up to assumptions" : "$(check) Rattle: proved",
-    tip: plain([head, ...upTo, ...also].join(" "), 1000),
+    text: upTo.length > 0 ? `${proved} up to assumptions` : proved,
+    tip: plain([head, ...(onWindows ? [LINUX_ONLY_NOTE] : []), ...upTo, ...also].join(" "), 1000),
   };
 }
 
