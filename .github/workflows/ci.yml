@@ -9,7 +9,10 @@ permissions:
   contents: read
 
 env:
-  RATTLE_RELEASE: v0.1.0-preview.2
+  RATTLE_RELEASE: v0.1.0
+  # From the SHA256SUMS of that release. Change them together with RATTLE_RELEASE.
+  RATTLE_LINUX_SHA256: 0c0d88eb9463ae985c1b6c8ad1cec70fd7b8b2e40870dc09d3365bae72830979
+  RATTLE_WINDOWS_SHA256: 26348b36f04c4e8ec72796c6b397df39e5bcbba1fd865ba8336111136dce4976
 
 jobs:
   linux:
@@ -30,13 +33,12 @@ jobs:
         with:
           name: vsix
           path: rattle-*.vsix
-      - name: Get the Rattle package of the release, and check it against the release's own SHA256SUMS
+      - name: Get the Rattle package of the release, and check it against the checksum above
         run: |
           mkdir -p "$RUNNER_TEMP/rattle" && cd "$RUNNER_TEMP/rattle"
           base=https://github.com/rattle-foundation/rattle/releases/download/$RATTLE_RELEASE
           curl -fsSLO "$base/rattle-x86_64-linux.tar.xz"
-          curl -fsSLO "$base/SHA256SUMS"
-          grep '[ *]rattle-x86_64-linux.tar.xz$' SHA256SUMS | sha256sum -c -
+          echo "$RATTLE_LINUX_SHA256  rattle-x86_64-linux.tar.xz" | sha256sum -c -
           tar xJf rattle-x86_64-linux.tar.xz
           ls
       - name: Tools for the virtual screen
@@ -72,15 +74,13 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run compile:e2e
-      - name: Get the Windows package of the release, and check it against SHA256SUMS
+      - name: Get the Windows package of the release, and check it against the checksum above
         shell: pwsh
         run: |
           $d = "$env:RUNNER_TEMP\rattle"; New-Item -ItemType Directory $d | Out-Null; Set-Location $d
           $base = "https://github.com/rattle-foundation/rattle/releases/download/$env:RATTLE_RELEASE"
           Invoke-WebRequest "$base/rattle-x86_64-windows.zip" -OutFile rattle.zip
-          Invoke-WebRequest "$base/SHA256SUMS" -OutFile SHA256SUMS
-          $want = ((Get-Content SHA256SUMS | Where-Object { $_ -match "rattle-x86_64-windows.zip$" }) -split "\s+")[0]
-          if ((Get-FileHash rattle.zip -Algorithm SHA256).Hash.ToLower() -ne $want.ToLower()) { throw "sha256 of the Windows package differs from SHA256SUMS" }
+          if ((Get-FileHash rattle.zip -Algorithm SHA256).Hash.ToLower() -ne $env:RATTLE_WINDOWS_SHA256) { throw "sha256 of the Windows package differs from the pinned one" }
           Expand-Archive rattle.zip -DestinationPath .
           Get-ChildItem
       - name: Unit tests, with the real compiler for the tests that need it
